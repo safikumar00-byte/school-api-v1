@@ -20,6 +20,7 @@ import { useUsers, useBranches, useGroups, useAcademicYears } from "@/hooks/useA
 import { useGlobalFilters } from "@/contexts/GlobalFiltersContext";
 import { GlobalFilters } from "@/components/GlobalFilters";
 import { ModalDropdownFilter } from "@/components/ModalDropdownFilter";
+import { EmptyState } from "@/components/EmptyState";
 import Modal from "react-native-modal";
 
 interface User {
@@ -58,7 +59,14 @@ export default function UsersScreen() {
   const [userDetailVisible, setUserDetailVisible] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<number | null>(null);
 
-  const { selectedBranch, selectedAcademicYear } = useGlobalFilters();
+  const { selectedBranch, selectedAcademicYear, resetFilters } = useGlobalFilters();
+
+  const handleResetFilters = useCallback(() => {
+    setSearchQuery("");
+    setSelectedGroup(null);
+  }, []);
+
+  const hasActiveFilters = Boolean(searchQuery || (selectedGroup !== null && selectedGroup !== 0));
 
   // Fetch data
   const {
@@ -352,12 +360,25 @@ export default function UsersScreen() {
             
             <ModalDropdownFilter
               label="Group"
-              items={[{ id: null, name: 'All Groups' }, ...(groups?.map((group: Group) => ({ id: group.id, name: group.name })) || [])]}
+              items={[{ id: 0, name: 'All Groups' }, ...(groups?.map((group: Group) => ({ id: group.id, name: group.name })) || [])]}
               selectedValue={selectedGroup}
               onValueChange={setSelectedGroup}
               loading={groupsLoading}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                style={[styles.resetButton, { borderColor: colors.border }]}
+                onPress={handleResetFilters}
+                accessibilityRole="button"
+                accessibilityLabel="Reset filters"
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>
+                  ↺ Reset
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -390,11 +411,13 @@ export default function UsersScreen() {
         )}
 
         {!usersLoading && filteredUsers.length === 0 && !usersError && (
-          <View style={styles.emptyContainer}>
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              {searchQuery ? "No users match your search criteria" : "No users found"}
-            </Text>
-          </View>
+          <EmptyState
+            icon="👥"
+            title="No Users Found"
+            description={hasActiveFilters ? "No users match your active group filter or search query." : "No users found in this branch."}
+            actionText={hasActiveFilters ? "Reset Filters" : undefined}
+            onAction={handleResetFilters}
+          />
         )}
 
         {!usersLoading && filteredUsers.length > 0 && (
@@ -451,6 +474,18 @@ const styles = StyleSheet.create({
   },
   filtersLabel: {
     fontSize: 14,
+    fontWeight: '600',
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  resetButtonText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   content: {

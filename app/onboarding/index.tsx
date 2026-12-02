@@ -4,21 +4,20 @@ import {
   View,
   Text,
   StyleSheet,
-  Dimensions,
+  useWindowDimensions,
   TouchableOpacity,
   FlatList,
   StatusBar,
-  Animated
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onboardingSlides, OnboardingSlide } from './slides';
 
-const { width, height } = Dimensions.get('window');
-
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { width, height } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(0);
   const scrollX = useRef(new Animated.Value(0)).current;
   const slidesRef = useRef<FlatList>(null);
@@ -58,7 +57,7 @@ export default function OnboardingScreen() {
   };
 
   const renderSlide = ({ item }: { item: OnboardingSlide }) => (
-    <View style={[styles.slide, { backgroundColor: item.backgroundColor }]}>
+    <View style={[styles.slide, { width, height: height * 0.72, backgroundColor: item.backgroundColor }]}>
       <View style={styles.content}>
         <Text style={styles.emoji}>{item.image}</Text>
         <Text style={styles.title}>{item.title}</Text>
@@ -168,11 +167,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   slide: {
-    width,
-    height: height * 0.75,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 40,
+    paddingHorizontal: 32,
   },
   content: {
     alignItems: 'center',

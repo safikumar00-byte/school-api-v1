@@ -1,9 +1,12 @@
 
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
+import { useRooms, useHostelBeds } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 
@@ -12,57 +15,47 @@ interface Room {
   roomNumber: string;
   block: string;
   floor: string;
-  type: 'AC' | 'Non-AC';
-  gender: 'Boys' | 'Girls';
+  type: string;
+  gender: string;
   totalCapacity: number;
   occupied: number;
   assignedStudents: string[];
+  status: string;
 }
 
 export default function RoomListScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const { selectedBranch } = useGlobalFilters();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterBlock, setFilterBlock] = useState('All');
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
+  const [editStatus, setEditStatus] = useState('Available');
 
-  const rooms: Room[] = [
-    {
-      id: '1',
-      roomNumber: 'H101',
-      block: 'Block A',
-      floor: '1st Floor',
-      type: 'AC',
-      gender: 'Boys',
-      totalCapacity: 4,
-      occupied: 3,
-      assignedStudents: ['John Smith', 'Mike Johnson', 'David Brown']
-    },
-    {
-      id: '2',
-      roomNumber: 'H205',
-      block: 'Block B',
-      floor: '2nd Floor',
-      type: 'Non-AC',
-      gender: 'Girls',
-      totalCapacity: 4,
-      occupied: 4,
-      assignedStudents: ['Emily Davis', 'Sarah Wilson', 'Lisa Anderson', 'Maria Garcia']
-    },
-    {
-      id: '3',
-      roomNumber: 'H303',
-      block: 'Block C',
-      floor: '3rd Floor',
-      type: 'AC',
-      gender: 'Boys',
-      totalCapacity: 2,
-      occupied: 1,
-      assignedStudents: ['Alex Thompson']
-    }
-  ];
+  const { data: apiRooms = [], loading, refetch: refetchRooms } = useRooms({ branch: selectedBranch });
+  const { data: apiBeds = [] } = useHostelBeds({ branch: selectedBranch });
+
+  const rooms: Room[] = useMemo(() => {
+    return (Array.isArray(apiRooms) ? apiRooms : []).map((r: any) => {
+      const assigned = (Array.isArray(apiBeds) ? apiBeds : [])
+        .filter((b: any) => b.room === r.id && b.is_occupied && b.student?.name)
+        .map((b: any) => `${b.student.name} (${b.bed_number})`);
+      return {
+        id: String(r.id),
+        roomNumber: r.room_number || r.name || `Room ${r.id}`,
+        block: r.block || 'Block A',
+        floor: `Floor ${r.floor || 1}`,
+        type: r.room_type || 'Standard',
+        gender: r.gender || 'Mixed',
+        totalCapacity: r.capacity || 0,
+        occupied: r.occupied || 0,
+        assignedStudents: assigned,
+        status: r.status || 'Available',
+      };
+    });
+  }, [apiRooms, apiBeds]);
 
   const filteredRooms = rooms.filter(room => {
     const matchesSearch = room.roomNumber.toLowerCase().includes(searchQuery.toLowerCase());
@@ -72,7 +65,20 @@ export default function RoomListScreen() {
 
   const handleEditRoom = (room: Room) => {
     setSelectedRoom(room);
+    setEditStatus(room.status || 'Available');
     setEditModalVisible(true);
+  };
+
+  const handleSaveRoomEdit = async () => {
+    if (!selectedRoom) return;
+    try {
+      await apiService.updateHostelRoom(Number(selectedRoom.id), { status: editStatus });
+      setEditModalVisible(false);
+      refetchRooms();
+      Alert.alert('Updated', `Room ${selectedRoom.roomNumber} status updated.`);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to update room.');
+    }
   };
 
   const getAvailabilityColor = (room: Room) => {
@@ -218,6 +224,17 @@ export default function RoomListScreen() {
                 <Text style={[styles.modalText, { color: colors.textSecondary }]}>
                   Gender: {selectedRoom.gender}
                 </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 12 }}>
+                  {['Available', 'Maintenance'].map((st) => (
+                    <TouchableOpacity
+                      key={st}
+                      style={{ flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: editStatus === st ? colors.primary : colors.border, backgroundColor: editStatus === st ? colors.primary + '20' : colors.background, alignItems: 'center' }}
+                      onPress={() => setEditStatus(st)}
+                    >
+                      <Text style={{ color: editStatus === st ? colors.primary : colors.textPrimary, fontWeight: '600', fontSize: 12 }}>{st}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
             )}
             <View style={styles.modalActions}>
@@ -229,7 +246,7 @@ export default function RoomListScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalButton, { backgroundColor: colors.primary }]}
-                onPress={() => setEditModalVisible(false)}
+                onPress={handleSaveRoomEdit}
               >
                 <Text style={styles.modalButtonText}>Save Changes</Text>
               </TouchableOpacity>

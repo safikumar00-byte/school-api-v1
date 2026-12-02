@@ -103,43 +103,119 @@ Visiting `http://localhost:8000/` in any browser presents an interactive dashboa
 
 ---
 
-## 🔄 3. How to Switch Between Original and Mock Versions
+## ⚡ 3. Mock Preview Authentication & Instant Application Preview
 
-The frontend application uses `AsyncStorage` to store the active backend URL:
-- Key: `"base_url"`
-- Key: `"auth_token"`
+The application supports a dedicated development-only **`MOCK_PREVIEW` Mode**. When enabled, the app automatically establishes a mock authenticated session, bypasses login screens, and opens directly into the real application dashboard (`/(tabs)`), populating all 48 screens with rich mock data.
 
-### Option A: Standard Login Flow (Zero-Configuration)
-1. **Start the Mock Backend**: `node mock-backend/server.js`
-2. **Open the App**:
-   - On the **Organization Email Screen** (`/auth/organisation-email`), enter any of the mock emails:
-     - `admin@visionariesai.com`
-     - `teacher@visionariesai.com`
-     - `student@visionariesai.com`
-     - `demo@demo.com`
-   - The mock backend automatically validates the organization and points the base URL to your local mock server.
-   - Enter password (any value is accepted in mock mode).
-   - The app signs in as `Alexander Hamilton (Admin)` with full permissions and redirects to `/(tabs)`!
-3. **To Switch Back to the Live Backend**:
-   - Log out via Settings -> Log Out.
-   - Enter your production organization email (e.g. your registered school domain).
-   - The live production server (`https://vai.dev.sms.visionariesai.com`) will handle authentication.
-
-### Option B: URL Mapping Reference by Client Platform
-When accessing from different Expo client environments:
-
-| Client Environment | Base URL to Use |
-| :--- | :--- |
-| **Web Browser (`npm run web`)** | `http://localhost:8000` |
-| **iOS Simulator** | `http://localhost:8000` |
-| **Android Emulator** | `http://10.0.2.2:8000` |
-| **Physical Device (Expo Go via Wi-Fi)** | `http://<YOUR_LOCAL_IP>:8000` |
-| **Live Remote Server** | `https://vai.dev.sms.visionariesai.com` |
-
-Run the switcher helper anytime to inspect your active LAN IP address:
-```bash
-node mock-backend/switch-backend.js
+### 🔑 Predefined Mock Administrator Profile
+In Mock Preview mode, the application authenticates as:
+```json
+{
+  "id": 1,
+  "user_id": 1,
+  "uid": "mock-admin-001",
+  "username": "demo-admin",
+  "first_name": "Demo",
+  "last_name": "Administrator",
+  "email": "admin@mock.local",
+  "role": "Admin",
+  "user_type": "admin",
+  "is_superuser": true,
+  "is_staff": true,
+  "is_active": true,
+  "organization": {
+    "id": 1,
+    "name": "VisionariesAI Demo School",
+    "domain": "mock.local"
+  },
+  "token": "mock-preview-token-admin-2026"
+}
 ```
+
+### 🚀 Quick Start Guide (3 Simple Steps)
+
+#### 1. Enable Mock Preview Mode in `.env.local`
+Ensure `.env.local` exists in the repository root with:
+```bash
+EXPO_PUBLIC_MOCK_AUTH=true
+EXPO_PUBLIC_MOCK_API_URL=http://localhost:8000
+```
+
+#### 2. Start the Mock Backend (Port 8000)
+```bash
+node mock-backend/server.js
+```
+
+#### 3. Start the Expo Application (Port 8081)
+```bash
+npm run web
+# OR for Android Emulator:
+npm run android
+# OR for Physical Device:
+npm start
+```
+
+When Expo loads, `AuthContext` initializes the session before token validation, bypasses the login screen, and navigates straight to `/(tabs)`.
+
+---
+
+### 🌐 Platform-Specific Backend URL Resolution
+
+| Client Environment | Mock Backend URL | How It Works |
+| :--- | :--- | :--- |
+| **Web Browser (`npm run web`)** | `http://localhost:8000` | Auto-detected (`Platform.OS === 'web'`) |
+| **Android Emulator** | `http://10.0.2.2:8000` | Auto-detected (`10.0.2.2` maps to host machine) |
+| **iOS Simulator** | `http://localhost:8000` | Auto-detected (`Platform.OS === 'ios'`) |
+| **Physical Device (Expo Go via Wi-Fi)** | `http://<YOUR_LAN_IP>:8000` | Extracted from Expo dev server or `EXPO_PUBLIC_MOCK_API_URL` |
+| **Custom Local IP / Tunnel** | Set in `.env.local` | `EXPO_PUBLIC_MOCK_API_URL=http://192.168.1.15:8000` |
+
+---
+
+### 🛠️ Dedicated Mock Session Endpoints
+
+The mock backend exposes dedicated session management endpoints under `/api/mock-auth/`:
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/mock-auth/session/` | Generates a deterministic mock preview session with token and admin profile |
+| `GET` | `/api/mock-auth/session/` | Retrieves current active mock session, roles, and module permissions |
+| `POST` | `/api/mock-auth/logout/` | Invalidates the active mock session |
+| `GET` | `/api/mock-auth/config/` | Returns environment URLs, port mappings, and active LAN IP |
+
+> [!NOTE] Production Isolation
+> These endpoints are strictly disabled in production builds (`NODE_ENV === 'production'`) and will return `403 Forbidden`.
+
+---
+
+### ⚡ Option A vs Option B Bootstrap
+
+- **Option B (Recommended - Automatic)**: Set `EXPO_PUBLIC_MOCK_AUTH=true` in `.env.local`. Expo automatically initializes `AsyncStorage` on app start before token validation.
+- **Option A (Browser-Only)**: Open `http://localhost:8000/preview` in your browser. Click **"⚡ Bootstrap Mock Session"** to initialize `localStorage` directly, then click **"Open Expo App"**.
+
+---
+
+### 🔄 How to Disable Mock Preview & Restore Normal Login
+
+To return to the normal production authentication flow:
+
+1. In `.env.local`, set:
+   ```bash
+   EXPO_PUBLIC_MOCK_AUTH=false
+   ```
+   *(Or delete `.env.local`)*
+2. In the app, click the **Settings tab -> Log Out**, or tap the `⚡ MOCK PREVIEW` indicator pill and choose **Clear Session**.
+3. The app will immediately present the standard production Organization Email and Login flow.
+
+---
+
+### 🔍 Troubleshooting Authentication Failures
+
+| Issue | Root Cause | Solution |
+| :--- | :--- | :--- |
+| **App stuck on Login / Splash** | Mock backend server not running | Run `node mock-backend/server.js` in a separate terminal. Verify `http://localhost:8000/health` returns `200 OK`. |
+| **Failed API requests (401 / Network Error)** | Base URL mismatch or stale token | Tap the floating `⚡ MOCK PREVIEW` badge in the bottom-right corner and click **"🔄 Re-sync Mock Session"**. |
+| **Requests sent to `visionariesai.com`** | `EXPO_PUBLIC_MOCK_AUTH` is not `true` | Verify `.env.local` contains `EXPO_PUBLIC_MOCK_AUTH=true` and restart the Expo bundler with `npx expo start -c` (clear cache). |
+| **Android Emulator connection failed** | Emulator cannot reach `localhost:8000` | Ensure `http://10.0.2.2:8000` is used for Android emulator, or specify `EXPO_PUBLIC_MOCK_API_URL=http://10.0.2.2:8000` in `.env.local`. |
 
 ---
 

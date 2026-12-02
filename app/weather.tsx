@@ -230,7 +230,7 @@ export default function WeatherScreen() {
         )}
 
         {/* Device Readings */}
-        {deviceReadings.length > 0 && (
+        {Array.isArray(deviceReadings) && deviceReadings.length > 0 && (
           <View style={[styles.readingsCard, { backgroundColor: colors.surface }]}>
             <Text style={[styles.readingsTitle, { color: colors.textPrimary }]}>Live Sensor Readings</Text>
             <View style={styles.readingsContainer}>

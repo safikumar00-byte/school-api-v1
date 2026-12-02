@@ -308,32 +308,34 @@ export default function SalaryTemplatesScreen() {
         </View>
         <View style={styles.templateCount}>
           <Text style={[styles.templateCountText, { color: colors.primary }]}>
-            {employee.templates.length} templates
+            {Array.isArray(employee.templates) ? employee.templates.length : 0} templates
           </Text>
         </View>
       </View>
 
-      <View style={styles.templatesPreview}>
-        {employee.templates.slice(0, 3).map((template, index) => (
-          <View key={index} style={styles.templatePreview}>
-            <Text
-              style={[styles.templateCategory, { color: colors.textSecondary }]}
-            >
-              {template.category}:
+      {Array.isArray(employee.templates) && employee.templates.length > 0 && (
+        <View style={styles.templatesPreview}>
+          {employee.templates.slice(0, 3).map((template, index) => (
+            <View key={index} style={styles.templatePreview}>
+              <Text
+                style={[styles.templateCategory, { color: colors.textSecondary }]}
+              >
+                {template.category}:
+              </Text>
+              <Text
+                style={[styles.templateAmount, { color: colors.textPrimary }]}
+              >
+                {formatCurrency(template.amount)}
+              </Text>
+            </View>
+          ))}
+          {employee.templates.length > 3 && (
+            <Text style={[styles.moreTemplates, { color: colors.textSecondary }]}>
+              +{employee.templates.length - 3} more
             </Text>
-            <Text
-              style={[styles.templateAmount, { color: colors.textPrimary }]}
-            >
-              {formatCurrency(template.amount)}
-            </Text>
-          </View>
-        ))}
-        {employee.templates.length > 3 && (
-          <Text style={[styles.moreTemplates, { color: colors.textSecondary }]}>
-            +{employee.templates.length - 3} more
-          </Text>
-        )}
-      </View>
+          )}
+        </View>
+      )}
     </TouchableOpacity>
   );
 
@@ -871,16 +873,6 @@ const styles = StyleSheet.create({
   filtersLabel: {
     fontSize: 14,
     fontWeight: '600',
-  },
-  filtersContainer: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 12,
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
   },
   filtersHeader: {
     flexDirection: "row",

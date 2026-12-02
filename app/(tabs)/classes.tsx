@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Alert,
+  TextInput,
+  Modal,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -15,32 +16,24 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { apiService } from '@/api/apiService';
-import { useStandards, useSections, useUsers } from '@/hooks/useApi';
+import { apiService, extractArrayData } from '@/api/apiService';
+import { useAcademicClasses } from '@/hooks/useApi';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
-import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
 import { GlobalFilters } from '@/components/GlobalFilters';
+import { EmptyState } from '@/components/EmptyState';
 
 interface ClassData {
   id: number;
   name: string;
+  standard?: string;
   section: string;
   subject: string;
   teacher: string;
   schedule: string;
   room: string;
   student_count: number;
+  capacity?: number;
   is_active: boolean;
-}
-
-interface TimetableEntry {
-  id: number;
-  subject: string;
-  teacher: string;
-  start_time: string;
-  end_time: string;
-  room: string;
-  day: string;
 }
 
 export default function ClassesScreen() {
@@ -48,117 +41,123 @@ export default function ClassesScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const [classes, setClasses] = useState<ClassData[]>([]);
-  const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'classes' | 'timetable'>('classes');
-  const [selectedClass, setSelectedClass] = useState<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedStandardFilter, setSelectedStandardFilter] = useState<string>('All');
+  const [selectedClass, setSelectedClass] = useState<ClassData | null>(null);
+  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [classRoster, setClassRoster] = useState<any[]>([]);
+  const [timetablePreview, setTimetablePreview] = useState<any>({});
+  const [timetableLoading, setTimetableLoading] = useState(false);
+  const [selectedTimetableDay, setSelectedTimetableDay] = useState('Monday');
 
-  const {
-    selectedBranch,
-    selectedAcademicYear,
-    branches,
-    academicYears,
-    setSelectedBranch,
-    setSelectedAcademicYear
-  } = useGlobalFilters();
+  const { selectedBranch, selectedAcademicYear } = useGlobalFilters();
 
+  const classParams = useMemo(() => ({
+    branch: selectedBranch,
+    academic_year: selectedAcademicYear,
+  }), [selectedBranch, selectedAcademicYear]);
 
-  const fetchClassesData = async () => {
+  const { data: classes, loading, error, refetch } = useAcademicClasses(classParams);
+
+  const isStaffUser = Boolean(user?.is_staff);
+
+  useEffect(() => {
+    if (activeTab === 'timetable') {
+      const loadTimetable = async () => {
+        try {
+          setTimetableLoading(true);
+          const res = await apiService.getClassTimetable({ class_name: '10-A' });
+          setTimetablePreview(res.timetable || res.all?.['10-A'] || {});
+        } catch (err) {
+          console.error('Error loading timetable preview:', err);
+        } finally {
+          setTimetableLoading(false);
+        }
+      };
+      loadTimetable();
+    }
+  }, [activeTab]);
+
+  const standardsList = useMemo(() => {
+    const unique = new Set<string>(['All']);
+    classes.forEach((c: ClassData) => {
+      if (c.standard) unique.add(c.standard);
+    });
+    return Array.from(unique);
+  }, [classes]);
+
+  const filteredClasses = useMemo(() => {
+    return classes.filter((c: ClassData) => {
+      const matchesStandard = selectedStandardFilter === 'All' || c.standard === selectedStandardFilter;
+      const q = searchQuery.toLowerCase().trim();
+      const matchesSearch =
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        (c.teacher && c.teacher.toLowerCase().includes(q)) ||
+        (c.subject && c.subject.toLowerCase().includes(q)) ||
+        (c.room && c.room.toLowerCase().includes(q));
+      return matchesStandard && matchesSearch;
+    });
+  }, [classes, selectedStandardFilter, searchQuery]);
+
+  const handleOpenClassDetails = async (classItem: ClassData) => {
+    setSelectedClass(classItem);
+    setDetailsModalVisible(true);
     try {
-      setError(null);
-
-      // Fetch data based on selected filters
-      const [departmentsResponse, branchesResponse] = await Promise.all([
-        apiService.getDepartments(selectedBranch, selectedAcademicYear),
-        apiService.getBranches() // Assuming getBranches is always needed for the filter itself
-      ]);
-
-      // Transform departments into class-like data
-      const transformedClasses: ClassData[] = departmentsResponse.results?.map((dept: any, index: number) => ({
-        id: dept.id || index,
-        name: dept.name || 'Unknown Class',
-        section: dept.department_type || 'A',
-        subject: dept.description || 'General Studies',
-        teacher: dept.head_teacher || 'Staff Member',
-        schedule: 'Mon-Fri 9:00-16:00', // Placeholder, actual schedule might come from elsewhere
-        room: `Room ${100 + index}`, // Placeholder
-        student_count: Math.floor(Math.random() * 40) + 15, // Placeholder
-        is_active: dept.is_active !== false,
-      })) || [];
-
-      setClasses(transformedClasses);
-      // Update branches data if not already loaded or if it's the initial load
-      if (!branches || branches.length === 0) {
-        // Assuming branchesResponse.results contains the branch data
-        // You might need to adjust this based on the actual structure of branchesResponse
-        // For now, let's assume it's an array of objects with id and name
-        // Example: setSelectedBranches(branchesResponse.results.map(b => ({ id: b.id, name: b.name })));
-      }
-
+      setRosterLoading(true);
+      const rosterRes = await apiService.getClassAttendance({
+        branch: selectedBranch,
+        standard: classItem.standard,
+        section: classItem.section,
+      });
+      setClassRoster(extractArrayData(rosterRes));
     } catch (err) {
-      console.error('Error fetching classes data:', err);
-      setError('Failed to fetch classes data');
-
-      // Fallback data
-      setClasses([
-        {
-          id: 1,
-          name: 'Computer Science',
-          section: 'A',
-          subject: 'Programming',
-          teacher: 'Dr. Smith',
-          schedule: 'Mon-Fri 9:00-11:00',
-          room: 'Lab 101',
-          student_count: 35,
-          is_active: true,
-        },
-        {
-          id: 2,
-          name: 'Mathematics',
-          section: 'B',
-          subject: 'Calculus',
-          teacher: 'Prof. Johnson',
-          schedule: 'Mon-Wed-Fri 11:00-12:30',
-          room: 'Room 205',
-          student_count: 42,
-          is_active: true,
-        },
-      ]);
+      setClassRoster([]);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      setRosterLoading(false);
     }
   };
 
-  const refreshData = async () => {
-    setRefreshing(true);
-    await fetchClassesData();
+  const navigateToAttendance = (classItem: ClassData) => {
+    router.push({
+      pathname: '/academics/student-attendance',
+      params: {
+        standard: classItem.standard || 'Grade 10',
+        section: classItem.section || 'Section A',
+      },
+    } as any);
   };
 
-  useEffect(() => {
-    fetchClassesData();
-  }, [selectedBranch, selectedAcademicYear]); // Re-fetch when filters change
+  const navigateToTimetable = (classItem: ClassData) => {
+    const shortName = classItem.name.includes('10') && classItem.section.includes('B')
+      ? '10-B'
+      : classItem.name.includes('11')
+      ? '11-A'
+      : classItem.name.includes('12')
+      ? '12-A'
+      : '10-A';
+
+    router.push({
+      pathname: '/academics/class-timetable',
+      params: { className: shortName },
+    } as any);
+  };
 
   const renderClassCard = (classItem: ClassData) => (
     <TouchableOpacity
       key={classItem.id}
       style={[styles.classCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      onPress={() => {
-        setSelectedClass(classItem);
-        setModalVisible(true);
-      }}
+      onPress={() => handleOpenClassDetails(classItem)}
     >
       <View style={styles.classHeader}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={[styles.className, { color: colors.textPrimary }]}>
             {classItem.name}
           </Text>
           <Text style={[styles.classSection, { color: colors.textSecondary }]}>
-            Section {classItem.section}
+            {classItem.standard ? `${classItem.standard} • ` : ''}{classItem.section}
           </Text>
         </View>
         <View style={[
@@ -176,37 +175,44 @@ export default function ClassesScreen() {
 
       <View style={styles.classDetails}>
         <View style={styles.detailRow}>
-          <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Subject:</Text>
+          <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Curriculum / Track:</Text>
           <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{classItem.subject}</Text>
         </View>
         <View style={styles.detailRow}>
-          <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Teacher:</Text>
+          <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Class Teacher:</Text>
           <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{classItem.teacher}</Text>
-        </View>
-        <View style={styles.detailRow}>
-          <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Schedule:</Text>
-          <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{classItem.schedule}</Text>
         </View>
         <View style={styles.detailRow}>
           <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Room:</Text>
           <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{classItem.room}</Text>
         </View>
         <View style={styles.detailRow}>
-          <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Students:</Text>
-          <Text style={[styles.detailValue, { color: colors.primary }]}>{classItem.student_count}</Text>
+          <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Class Strength:</Text>
+          <Text style={[styles.detailValue, { color: colors.primary, fontWeight: 'bold' }]}>
+            {classItem.student_count} / {classItem.capacity || 40} students
+          </Text>
         </View>
       </View>
 
       <View style={styles.classActions}>
+        {isStaffUser ? (
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.primary }]}
+            onPress={() => navigateToAttendance(classItem)}
+          >
+            <Text style={styles.actionButtonText}>Take Attendance</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.primary }]}
+            onPress={() => handleOpenClassDetails(classItem)}
+          >
+            <Text style={styles.actionButtonText}>Class Details</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
-          style={[styles.actionButton, { backgroundColor: colors.primary }]}
-          onPress={() => Alert.alert('Attendance', `Take attendance for ${classItem.name}`)}
-        >
-          <Text style={styles.actionButtonText}>Take Attendance</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.actionButton, { backgroundColor: colors.textSecondary }]}
-          onPress={() => Alert.alert('Timetable', `View timetable for ${classItem.name}`)}
+          style={[styles.actionButton, { backgroundColor: '#3B82F6' }]}
+          onPress={() => navigateToTimetable(classItem)}
         >
           <Text style={styles.actionButtonText}>View Timetable</Text>
         </TouchableOpacity>
@@ -214,31 +220,97 @@ export default function ClassesScreen() {
     </TouchableOpacity>
   );
 
-  const renderTimetableView = () => (
-    <View style={styles.timetableContainer}>
-      <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-        Weekly Timetable
-      </Text>
-      <Text style={[styles.comingSoon, { color: colors.textSecondary }]}>
-        Timetable integration coming soon...
-      </Text>
-    </View>
-  );
+  const renderTimetableView = () => {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const timeSlots = ['08:30-09:15', '09:15-10:00', '10:00-10:45', 'Break', '11:00-11:45', '11:45-12:30', '12:30-01:15'];
+    const daySlots = timetablePreview[selectedTimetableDay] || [];
 
-  const handleFilterConfirm = (filterType: string, value: any) => {
-    if (filterType === 'branch') {
-      setSelectedBranch(value.id);
-    } else if (filterType === 'academicYear') {
-      setSelectedAcademicYear(value.id);
-    }
-    setModalVisible(false);
+    return (
+      <View style={styles.timetableContainer}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 0 }]}>
+            Weekly Timetable (10-A)
+          </Text>
+          <TouchableOpacity onPress={() => router.push('/academics/class-timetable' as any)}>
+            <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>Full Grid →</Text>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+          {days.map((day) => (
+            <TouchableOpacity
+              key={day}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderRadius: 18,
+                marginRight: 8,
+                backgroundColor: selectedTimetableDay === day ? colors.primary : colors.surface,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+              onPress={() => setSelectedTimetableDay(day)}
+            >
+              <Text style={{ color: selectedTimetableDay === day ? '#FFF' : colors.textPrimary, fontWeight: '600', fontSize: 13 }}>
+                {day}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {timetableLoading ? (
+          <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 24 }} />
+        ) : daySlots.length === 0 ? (
+          <EmptyState
+            icon="📅"
+            title="No Periods Scheduled"
+            description={`No slots listed for ${selectedTimetableDay}. Open the Full Grid to inspect all classes.`}
+            actionText="Open Class Timetable"
+            onAction={() => router.push('/academics/class-timetable' as any)}
+          />
+        ) : (
+          daySlots.map((slot: any, idx: number) => {
+            const isBreak = idx === 3 || !slot?.subject;
+            return (
+              <View
+                key={idx}
+                style={[
+                  styles.classCard,
+                  {
+                    backgroundColor: isBreak ? colors.background : colors.surface,
+                    borderColor: colors.border,
+                    marginBottom: 10,
+                    padding: 12,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontWeight: 'bold', color: colors.primary, fontSize: 13 }}>
+                    {isBreak ? 'Break / Free Period' : `Period ${idx > 3 ? idx : idx + 1}`} ({timeSlots[idx] || ''})
+                  </Text>
+                  {slot?.venue && (
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>{slot.venue}</Text>
+                  )}
+                </View>
+                {slot?.subject && (
+                  <View style={{ marginTop: 4 }}>
+                    <Text style={{ fontSize: 15, fontWeight: 'bold', color: colors.textPrimary }}>{slot.subject}</Text>
+                    <Text style={{ fontSize: 13, color: colors.textSecondary }}>👨‍🏫 {slot.teacher}</Text>
+                  </View>
+                )}
+              </View>
+            );
+          })
+        )}
+      </View>
+    );
   };
 
-  if (loading) {
+  if (loading && classes.length === 0) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <TopBar
-          title="Classes"
+          title="Classes & Sections"
           onMenuPress={() => setDrawerVisible(true)}
           onNotificationsPress={() => router.push('/(tabs)/notifications')}
           onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -256,7 +328,7 @@ export default function ClassesScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
-        title="Classes"
+        title="Classes & Sections"
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -269,48 +341,47 @@ export default function ClassesScreen() {
 
       <GlobalFilters />
 
-      {modalVisible && (
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-                Select Filters
+      {/* Search & Standard Filter */}
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <TextInput
+          style={{
+            backgroundColor: colors.background,
+            color: colors.textPrimary,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: 8,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            fontSize: 14,
+            marginBottom: 8,
+          }}
+          placeholder="Search class, teacher, subject, or room..."
+          placeholderTextColor={colors.textSecondary}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {standardsList.map((std) => (
+            <TouchableOpacity
+              key={std}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: selectedStandardFilter === std ? colors.primary : colors.border,
+                backgroundColor: selectedStandardFilter === std ? colors.primary : 'transparent',
+                marginRight: 8,
+              }}
+              onPress={() => setSelectedStandardFilter(std)}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '600', color: selectedStandardFilter === std ? '#FFFFFF' : colors.textPrimary }}>
+                {std}
               </Text>
-              <TouchableOpacity
-                onPress={() => setModalVisible(false)}
-                style={styles.closeButton}
-              >
-                <Text style={[styles.closeButtonText, { color: colors.textPrimary }]}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.modalBody}>
-              <ModalDropdownFilter
-                label="Branch"
-                items={branches || []}
-                selectedValue={selectedBranch}
-                onValueChange={(value) => {
-                  setSelectedBranch(value);
-                  setModalVisible(false);
-                }}
-                compact={false}
-              />
-
-              <ModalDropdownFilter
-                label="Academic Year"
-                items={academicYears || []}
-                selectedValue={selectedAcademicYear}
-                onValueChange={(value) => {
-                  setSelectedAcademicYear(value);
-                  setModalVisible(false);
-                }}
-                compact={false}
-              />
-            </View>
-          </View>
-        </View>
-      )}
-
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
       <View style={styles.tabContainer}>
         <TouchableOpacity
@@ -324,7 +395,7 @@ export default function ClassesScreen() {
             styles.tabText,
             { color: activeTab === 'classes' ? '#fff' : colors.textPrimary }
           ]}>
-            Classes
+            Classes ({filteredClasses.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -347,8 +418,8 @@ export default function ClassesScreen() {
         style={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refreshData}
+            refreshing={loading}
+            onRefresh={refetch}
             colors={[colors.primary]}
             tintColor={colors.primary}
           />
@@ -357,7 +428,7 @@ export default function ClassesScreen() {
         {error && (
           <View style={[styles.errorCard, { backgroundColor: '#FFEBEE', borderColor: '#F44336' }]}>
             <Text style={[styles.errorText, { color: '#C62828' }]}>{error}</Text>
-            <TouchableOpacity onPress={refreshData} style={styles.retryButton}>
+            <TouchableOpacity onPress={refetch} style={styles.retryButton}>
               <Text style={[styles.retryText, { color: colors.primary }]}>Retry</Text>
             </TouchableOpacity>
           </View>
@@ -365,15 +436,127 @@ export default function ClassesScreen() {
 
         {activeTab === 'classes' ? (
           <View style={styles.classesContainer}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              Your Classes ({classes.length})
-            </Text>
-            {classes.map(renderClassCard)}
+            {filteredClasses.length > 0 ? (
+              filteredClasses.map(renderClassCard)
+            ) : (
+              <EmptyState
+                icon="🏫"
+                title="No Classes Found"
+                description="No classes or sections match the selected filters."
+                actionText="Reset Filters"
+                onAction={() => {
+                  setSearchQuery('');
+                  setSelectedStandardFilter('All');
+                  refetch();
+                }}
+              />
+            )}
           </View>
         ) : (
           renderTimetableView()
         )}
       </ScrollView>
+
+      {/* Class Details & Student Roster Modal */}
+      <Modal
+        visible={detailsModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setDetailsModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                {selectedClass?.name || 'Class Details'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setDetailsModalVisible(false)}
+                style={styles.closeButton}
+              >
+                <Text style={[styles.closeButtonText, { color: colors.textPrimary }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {selectedClass && (
+              <ScrollView style={{ maxHeight: 420 }}>
+                <View style={{ backgroundColor: colors.background, padding: 12, borderRadius: 8, marginBottom: 14 }}>
+                  <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 4 }}>
+                    Class Teacher: <Text style={{ color: colors.textPrimary, fontWeight: 'bold' }}>{selectedClass.teacher}</Text>
+                  </Text>
+                  <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 4 }}>
+                    Classroom: <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{selectedClass.room}</Text>
+                  </Text>
+                  <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 4 }}>
+                    Schedule: <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{selectedClass.schedule}</Text>
+                  </Text>
+                  <Text style={{ fontSize: 13, color: colors.textSecondary }}>
+                    Enrolled Strength: <Text style={{ color: colors.primary, fontWeight: 'bold' }}>{selectedClass.student_count} Students</Text>
+                  </Text>
+                </View>
+
+                <Text style={{ fontSize: 15, fontWeight: 'bold', color: colors.textPrimary, marginBottom: 8 }}>
+                  Section Student Roster
+                </Text>
+
+                {rosterLoading ? (
+                  <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 16 }} />
+                ) : classRoster.length === 0 ? (
+                  <Text style={{ fontSize: 13, color: colors.textSecondary, fontStyle: 'italic', marginBottom: 12 }}>
+                    No individual student attendance entries recorded yet for this section.
+                  </Text>
+                ) : (
+                  classRoster.map((stu: any) => (
+                    <View
+                      key={stu.id}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        paddingVertical: 8,
+                        borderBottomWidth: 1,
+                        borderBottomColor: colors.border,
+                      }}
+                    >
+                      <View>
+                        <Text style={{ fontSize: 14, fontWeight: '600', color: colors.textPrimary }}>{stu.student_name}</Text>
+                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>Roll #{stu.roll_number}</Text>
+                      </View>
+                      <Text style={{
+                        fontSize: 12,
+                        fontWeight: 'bold',
+                        color: stu.status === 'present' ? '#10B981' : stu.status === 'late' ? '#F59E0B' : '#EF4444',
+                      }}>
+                        {String(stu.status || 'present').toUpperCase()}
+                      </Text>
+                    </View>
+                  ))
+                )}
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                  <TouchableOpacity
+                    style={{ flex: 1, backgroundColor: '#3B82F6', paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
+                    onPress={() => {
+                      setDetailsModalVisible(false);
+                      router.push('/academics/classroom' as any);
+                    }}
+                  >
+                    <Text style={{ color: '#FFF', fontWeight: 'bold', fontSize: 13 }}>Classroom View</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ flex: 1, backgroundColor: colors.primary, paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
+                    onPress={() => {
+                      setDetailsModalVisible(false);
+                      navigateToTimetable(selectedClass);
+                    }}
+                  >
+                    <Text style={{ color: '#FFF', fontWeight: 'bold', fontSize: 13 }}>Timetable</Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -395,23 +578,6 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 16,
   },
-  filterBar: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  filterButton: {
-    padding: 10,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#CCC',
-    alignItems: 'center',
-  },
-  filterButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
   tabContainer: {
     flexDirection: 'row',
     marginHorizontal: 16,
@@ -425,7 +591,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
   },
   errorCard: {
@@ -450,7 +616,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   sectionTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: 'bold',
     marginBottom: 16,
   },
@@ -460,26 +626,26 @@ const styles = StyleSheet.create({
   classCard: {
     padding: 16,
     borderRadius: 12,
-    marginBottom: 16,
+    marginBottom: 14,
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
-    borderWidth: 1, // Added border width for consistency with filter bar
+    borderWidth: 1,
   },
   classHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   className: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: 'bold',
   },
   classSection: {
-    fontSize: 14,
+    fontSize: 13,
     marginTop: 2,
   },
   statusBadge: {
@@ -492,64 +658,50 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   classDetails: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   detailLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '500',
   },
   detailValue: {
-    fontSize: 14,
+    fontSize: 13,
   },
   classActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 10,
   },
   actionButton: {
-    flex: 0.48,
+    flex: 1,
     paddingVertical: 10,
     borderRadius: 6,
     alignItems: 'center',
   },
   actionButtonText: {
     color: '#fff',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   timetableContainer: {
-    alignItems: 'center',
-    paddingVertical: 40,
-  },
-  comingSoon: {
-    fontSize: 16,
-    textAlign: 'center',
+    paddingBottom: 24,
   },
   modalOverlay: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 1000,
   },
   modalContent: {
     width: '90%',
     padding: 20,
-    borderRadius: 10,
+    borderRadius: 12,
     elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -561,17 +713,14 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: 'bold',
   },
   closeButton: {
     padding: 5,
   },
   closeButtonText: {
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: 'bold',
-  },
-  modalBody: {
-    // Add specific styles for modal body if needed
   },
 });

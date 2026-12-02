@@ -478,9 +478,17 @@
     "path": "/api/bulk-attendance/bulk-create/",
     "expectedStatus": 201,
     "body": {
-      "name": "Test Record",
-      "title": "Test Record",
-      "is_active": true
+      "date": "2026-12-01",
+      "standard": "Grade 10",
+      "section": "Section A",
+      "records": [
+        {
+          "student_id": 11,
+          "student_name": "Rohan Verma",
+          "roll_number": "10A03",
+          "status": "present"
+        }
+      ]
     }
   },
   {
@@ -910,9 +918,10 @@
     "path": "/api/inventory-tracking/",
     "expectedStatus": 201,
     "body": {
-      "name": "Test Record",
-      "title": "Test Record",
-      "is_active": true
+      "inventory": 2,
+      "quantity": 1,
+      "status": "Issued",
+      "remarks": "Smoke verification movement"
     }
   },
   {
@@ -1312,12 +1321,10 @@
   {
     "methodName": "approveLeaveRequest",
     "method": "PATCH",
-    "path": "/api/leave/1/approve/",
+    "path": "/api/leave/3/approve/",
     "expectedStatus": 200,
     "body": {
-      "name": "Test Record",
-      "title": "Test Record",
-      "is_active": true
+      "status": "approved"
     }
   },
   {
@@ -1409,12 +1416,13 @@
   {
     "methodName": "assignBed",
     "method": "POST",
-    "path": "/api/hostel-beds/1/assign_student/",
+    "path": "/api/hostel-beds/4/assign_student/",
     "expectedStatus": 200,
     "body": {
-      "name": "Test Record",
-      "title": "Test Record",
-      "is_active": true
+      "student": {
+        "id": 99,
+        "name": "Test Resident"
+      }
     }
   },
   {

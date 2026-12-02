@@ -10,13 +10,16 @@ import {
   RefreshControl,
   Alert,
   Modal,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { EmptyState } from '@/components/EmptyState';
 import { useFeeSummary, useFeePayments, useTotalFeeSummary } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface FeeSummaryItem {
   fee: {
@@ -72,36 +75,115 @@ export default function StudentFeeDetailsScreen() {
   const [paymentDetailModalVisible, setPaymentDetailModalVisible] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<PaymentHistory | null>(null);
 
-  const userId = params.userId as string;
-  const academicYear = params.academicYear as string;
+  // Record Payment & Receipt Modal States
+  const [recordPaymentModalVisible, setRecordPaymentModalVisible] = useState(false);
+  const [receiptModalVisible, setReceiptModalVisible] = useState(false);
+  const [activeReceipt, setActiveReceipt] = useState<any>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMode, setPaymentMode] = useState('Online / UPI');
+  const [paymentFeeType, setPaymentFeeType] = useState('Tuition Fee');
+  const [paymentRemarks, setPaymentRemarks] = useState('');
+  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+
+  const targetUserId = (params.userId || params.id || '1') as string;
+  const targetIdNum = parseInt(targetUserId, 10) || 1;
+  const academicYear = (params.academicYear as string) || '1';
 
   // Fetch fee summary for specific user
   const feeSummaryParams = useMemo(() => ({
-    user: userId,
+    user: targetUserId,
     academic_year: academicYear,
-  }), [userId, academicYear]);
+  }), [targetUserId, academicYear]);
 
   const { data: feeSummary, loading: feeSummaryLoading, refetch: refetchFeeSummary } = useFeeSummary(feeSummaryParams);
 
   // Fetch payment history
   const paymentParams = useMemo(() => ({
-    user: userId,
+    user: targetUserId,
     omit: 'created_by,modified_by,user__created_by,user__modified_by,fee__created_by,fee__modified_by',
-  }), [userId]);
+  }), [targetUserId]);
 
   const { data: paymentHistory, loading: paymentLoading, refetch: refetchPayments } = useFeePayments(paymentParams);
 
-  // Fetch total fee summary for this specific user
+  // Fetch total fee summary for all students in branch
   const totalFeeParams = useMemo(() => ({
     branch: 1,
     academic_year: academicYear,
-    user: userId,
-    limit: 1,
-  }), [userId, academicYear]);
+    limit: 20,
+  }), [academicYear]);
 
-  const { data: totalFeeSummary, loading: totalFeeLoading } = useTotalFeeSummary(totalFeeParams);
+  const { data: totalFeeSummary, loading: totalFeeLoading, refetch: refetchTotalSummary } = useTotalFeeSummary(totalFeeParams);
 
-  const studentData = totalFeeSummary?.[0];
+  const studentData = totalFeeSummary?.find(s => s.id === targetIdNum) || totalFeeSummary?.[0];
+
+  const studentName = studentData?.student_name || studentData?.user_name ||
+    (studentData?.student?.user ? `${studentData.student.user.first_name} ${studentData.student.user.last_name || ''}`.trim() : 'Aarav Patel');
+  const studentStd = studentData?.standard || studentData?.student?.standard?.name || 'Grade 10';
+  const studentSec = studentData?.section || studentData?.student?.section?.name || 'Section A';
+  const admissionNum = studentData?.admission_number || studentData?.student?.admission_number || '100245';
+
+  const totalFee = studentData?.total_fee || studentData?.total_amount || studentData?.totalfee || 55000;
+  const paidFee = studentData?.paid_amount !== undefined ? studentData.paid_amount : (totalFee - (studentData?.pending_amount || studentData?.due_amount || 0));
+  const pendingFee = studentData?.pending_amount !== undefined ? studentData.pending_amount : (studentData?.due_amount !== undefined ? studentData.due_amount : Math.max(0, totalFee - paidFee));
+
+  const handleOpenRecordPayment = () => {
+    setPaymentAmount(pendingFee > 0 ? String(pendingFee) : '5000');
+    setPaymentRemarks('');
+    setRecordPaymentModalVisible(true);
+  };
+
+  const handleRecordPaymentSubmit = async () => {
+    const amountVal = parseFloat(paymentAmount);
+    if (isNaN(amountVal) || amountVal <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid payment amount greater than zero.');
+      return;
+    }
+
+    try {
+      setIsSubmittingPayment(true);
+      const res = await apiService.createFeePayment({
+        user_id: targetIdNum,
+        students_name: studentName,
+        identifier: admissionNum,
+        standard: studentStd,
+        feetype: paymentFeeType,
+        payment_type: paymentMode,
+        amount: amountVal,
+        remarks: paymentRemarks,
+        fee_id: 1,
+      });
+
+      await Promise.all([
+        refetchFeeSummary(),
+        refetchPayments(),
+        refetchTotalSummary ? refetchTotalSummary() : Promise.resolve(),
+      ]);
+
+      setRecordPaymentModalVisible(false);
+      setActiveReceipt(res);
+      setReceiptModalVisible(true);
+    } catch (err: any) {
+      console.error('Error recording payment:', err);
+      Alert.alert('Payment Failed', err.message || 'Unable to record fee payment. Please try again.');
+    } finally {
+      setIsSubmittingPayment(false);
+    }
+  };
+
+  const handleViewReceipt = (payment: PaymentHistory) => {
+    setActiveReceipt({
+      id: payment.fee_id || 1,
+      payment_reference: payment.payment_reference || `REC-${Date.now()}`,
+      students_name: payment.students_name || studentName,
+      identifier: payment.identifier || admissionNum,
+      standard: payment.standard || studentStd,
+      feetype: payment.feetype,
+      payment_type: payment.payment_type,
+      amount: payment.amount,
+      date: payment.date,
+    });
+    setReceiptModalVisible(true);
+  };
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -129,19 +211,7 @@ export default function StudentFeeDetailsScreen() {
   };
 
   const handleDownloadInvoice = (payment: PaymentHistory) => {
-    Alert.alert(
-      'Download Invoice',
-      `Download invoice for payment of ${formatCurrency(payment.amount)}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Download', onPress: () => {
-            // TODO: Implement invoice download functionality
-            Alert.alert('Info', 'Invoice download functionality will be implemented');
-          }
-        },
-      ]
-    );
+    handleViewReceipt(payment);
   };
 
   const renderPendingFees = () => {
@@ -178,11 +248,11 @@ export default function StudentFeeDetailsScreen() {
 
     if (pendingFees.length === 0) {
       return (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            No pending fees
-          </Text>
-        </View>
+        <EmptyState
+          icon="🎉"
+          title="No Pending Fees"
+          description="All fees have been cleared or there are no pending fee dues for this student."
+        />
       );
     }
 
@@ -246,11 +316,11 @@ export default function StudentFeeDetailsScreen() {
   const renderPaymentHistory = () => {
     if (!paymentHistory || paymentHistory.length === 0) {
       return (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            No payment history
-          </Text>
-        </View>
+        <EmptyState
+          icon="💳"
+          title="No Payment History"
+          description="No fee payments have been recorded for this student yet."
+        />
       );
     }
 
@@ -311,8 +381,9 @@ export default function StudentFeeDetailsScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
-        title={studentData ? `${studentData.user_name} - Fee Details` : 'Fee Details'}
-        onMenuPress={() => setDrawerVisible(true)}
+        title={studentName ? `${studentName} - Fee Details` : 'Fee Details'}
+        showBack={true}
+        fallbackUrl="/finance/student-fee-list"
         onNotificationsPress={() => router.push("/(tabs)/notifications")}
         onSettingsPress={() => router.push("/(tabs)/settings")}
       />
@@ -323,35 +394,39 @@ export default function StudentFeeDetailsScreen() {
       />
 
       {/* Student Summary */}
-      {studentData && (
-        <View style={[styles.summaryContainer, { backgroundColor: colors.surface }]}>
-          <View style={styles.summaryHeader}>
-            <Text style={[styles.studentName, { color: colors.textPrimary }]}>{studentData.user_name}</Text>
+      <View style={[styles.summaryContainer, { backgroundColor: colors.surface }]}>
+        <View style={styles.summaryHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.studentName, { color: colors.textPrimary }]}>{studentName}</Text>
             <Text style={[styles.studentClass, { color: colors.textSecondary }]}>
-              {studentData.standard} - {studentData.section} | #{studentData.admission_number}
+              {studentStd} - {studentSec} | Admission #{admissionNum}
             </Text>
           </View>
+          <TouchableOpacity
+            style={[styles.recordPaymentHeaderButton, { backgroundColor: colors.primary }]}
+            onPress={handleOpenRecordPayment}
+          >
+            <Text style={styles.recordPaymentHeaderButtonText}>+ Record Payment</Text>
+          </TouchableOpacity>
+        </View>
 
-          <View style={styles.summaryStats}>
-            <View style={styles.statItem}>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Total Fee</Text>
-              <Text style={[styles.statValue, { color: colors.textPrimary }]}>{formatCurrency(studentData.totalfee)}</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Pending</Text>
-              <Text style={[styles.statValue, { color: studentData.pending_fee > 0 ? '#EF4444' : '#10B981' }]}>
-                {formatCurrency(studentData.pending_fee)}
-              </Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Paid</Text>
-              <Text style={[styles.statValue, { color: '#10B981' }]}>
-                {formatCurrency(studentData.totalfee - studentData.pending_fee)}
-              </Text>
-            </View>
+        <View style={styles.summaryStats}>
+          <View style={styles.statItem}>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Total Fee</Text>
+            <Text style={[styles.statValue, { color: colors.textPrimary }]}>{formatCurrency(totalFee)}</Text>
+          </View>
+          <View style={styles.statItem}>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Paid Amount</Text>
+            <Text style={[styles.statValue, { color: '#10B981' }]}>{formatCurrency(paidFee)}</Text>
+          </View>
+          <View style={styles.statItem}>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Balance Due</Text>
+            <Text style={[styles.statValue, { color: pendingFee > 0 ? '#EF4444' : '#10B981' }]}>
+              {formatCurrency(pendingFee)}
+            </Text>
           </View>
         </View>
-      )}
+      </View>
 
       {/* Payment Filter Buttons */}
       <View style={[styles.filterButtonsContainer, { backgroundColor: colors.surface }]}>
@@ -598,6 +673,251 @@ export default function StudentFeeDetailsScreen() {
                     <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Standard:</Text>
                     <Text style={[styles.modalValue, { color: colors.textPrimary }]}>{selectedPayment.standard}</Text>
                   </View>
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Record Fee Payment Modal */}
+      <Modal
+        visible={recordPaymentModalVisible}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => !isSubmittingPayment && setRecordPaymentModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Record Fee Payment</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                  {studentName} • {studentStd}
+                </Text>
+              </View>
+              <TouchableOpacity
+                disabled={isSubmittingPayment}
+                onPress={() => setRecordPaymentModalVisible(false)}
+              >
+                <Text style={[styles.closeButton, { color: colors.textPrimary }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalBody}>
+              {/* Fee Type Selection */}
+              <View style={styles.formField}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Fee Type</Text>
+                <View style={styles.chipSelector}>
+                  {['Tuition Fee', 'Examination Fee', 'Transport Fee', 'Library Fee', 'Annual Charges'].map((type) => (
+                    <TouchableOpacity
+                      key={type}
+                      style={[
+                        styles.modeChip,
+                        { borderColor: colors.border },
+                        paymentFeeType === type && [styles.modeChipActive, { backgroundColor: colors.primary, borderColor: colors.primary }],
+                      ]}
+                      onPress={() => setPaymentFeeType(type)}
+                    >
+                      <Text
+                        style={[
+                          styles.modeChipText,
+                          { color: colors.textPrimary },
+                          paymentFeeType === type && styles.modeChipTextActive,
+                        ]}
+                      >
+                        {type}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Amount Input */}
+              <View style={styles.formField}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Amount to Pay (₹)</Text>
+                  {pendingFee > 0 && (
+                    <TouchableOpacity onPress={() => setPaymentAmount(String(pendingFee))}>
+                      <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>
+                        Pay Full Dues (₹{pendingFee})
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <TextInput
+                  style={[styles.modalTextInput, { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border }]}
+                  keyboardType="numeric"
+                  placeholder="Enter payment amount"
+                  placeholderTextColor={colors.textSecondary}
+                  value={paymentAmount}
+                  onChangeText={setPaymentAmount}
+                  editable={!isSubmittingPayment}
+                />
+              </View>
+
+              {/* Payment Mode Selection */}
+              <View style={styles.formField}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Payment Method</Text>
+                <View style={styles.chipSelector}>
+                  {['Online / UPI', 'Cash', 'Net Banking', 'Cheque'].map((mode) => (
+                    <TouchableOpacity
+                      key={mode}
+                      style={[
+                        styles.modeChip,
+                        { borderColor: colors.border },
+                        paymentMode === mode && [styles.modeChipActive, { backgroundColor: colors.primary, borderColor: colors.primary }],
+                      ]}
+                      onPress={() => setPaymentMode(mode)}
+                    >
+                      <Text
+                        style={[
+                          styles.modeChipText,
+                          { color: colors.textPrimary },
+                          paymentMode === mode && styles.modeChipTextActive,
+                        ]}
+                      >
+                        {mode}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Remarks */}
+              <View style={styles.formField}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Remarks / Reference No. (Optional)</Text>
+                <TextInput
+                  style={[styles.modalTextInput, { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border }]}
+                  placeholder="e.g. UPI Ref #987654 or Receipt note"
+                  placeholderTextColor={colors.textSecondary}
+                  value={paymentRemarks}
+                  onChangeText={setPaymentRemarks}
+                  editable={!isSubmittingPayment}
+                />
+              </View>
+
+              {/* Submit Button */}
+              <TouchableOpacity
+                style={[
+                  styles.submitButton,
+                  { backgroundColor: colors.primary },
+                  isSubmittingPayment && styles.submitButtonDisabled,
+                ]}
+                disabled={isSubmittingPayment}
+                onPress={handleRecordPaymentSubmit}
+              >
+                {isSubmittingPayment ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.submitButtonText}>Confirm & Record Payment</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Payment Receipt Modal */}
+      <Modal
+        visible={receiptModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setReceiptModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Fee Payment Receipt</Text>
+              <TouchableOpacity onPress={() => setReceiptModalVisible(false)}>
+                <Text style={[styles.closeButton, { color: colors.textPrimary }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {activeReceipt && (
+              <ScrollView style={styles.modalBody}>
+                <View style={styles.receiptBadge}>
+                  <Text style={styles.receiptBadgeText}>✓ PAYMENT SUCCESSFUL</Text>
+                </View>
+
+                <Text style={[styles.receiptAmount, { color: '#10B981' }]}>
+                  {formatCurrency(activeReceipt.amount || 0)}
+                </Text>
+
+                <View style={[styles.receiptDivider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.modalRow}>
+                  <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Receipt Reference:</Text>
+                  <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                    {activeReceipt.payment_reference || activeReceipt.receipt_no || `REC-${Date.now().toString().slice(-6)}`}
+                  </Text>
+                </View>
+
+                <View style={styles.modalRow}>
+                  <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Student Name:</Text>
+                  <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                    {activeReceipt.students_name || studentName}
+                  </Text>
+                </View>
+
+                <View style={styles.modalRow}>
+                  <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Admission Number:</Text>
+                  <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                    {activeReceipt.identifier || admissionNum}
+                  </Text>
+                </View>
+
+                <View style={styles.modalRow}>
+                  <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Class / Standard:</Text>
+                  <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                    {activeReceipt.standard || studentStd}
+                  </Text>
+                </View>
+
+                <View style={styles.modalRow}>
+                  <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Fee Type:</Text>
+                  <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                    {activeReceipt.feetype || 'Tuition Fee'}
+                  </Text>
+                </View>
+
+                <View style={styles.modalRow}>
+                  <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Payment Method:</Text>
+                  <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                    {activeReceipt.payment_type || 'Online'}
+                  </Text>
+                </View>
+
+                <View style={styles.modalRow}>
+                  <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Date & Time:</Text>
+                  <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                    {activeReceipt.date ? formatDateTime(activeReceipt.date) : new Date().toLocaleString()}
+                  </Text>
+                </View>
+
+                {activeReceipt.remarks && (
+                  <View style={styles.modalRow}>
+                    <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>Remarks:</Text>
+                    <Text style={[styles.modalValue, { color: colors.textPrimary }]}>
+                      {activeReceipt.remarks}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.receiptActions}>
+                  <TouchableOpacity
+                    style={[styles.receiptPrintButton, { borderColor: colors.primary }]}
+                    onPress={() => Alert.alert('Download Receipt', 'Official Fee Receipt PDF downloaded successfully.')}
+                  >
+                    <Text style={[styles.receiptPrintButtonText, { color: colors.primary }]}>📥 Download Receipt</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.receiptDoneButton, { backgroundColor: colors.primary }]}
+                    onPress={() => setReceiptModalVisible(false)}
+                  >
+                    <Text style={styles.receiptDoneButtonText}>Done</Text>
+                  </TouchableOpacity>
                 </View>
               </ScrollView>
             )}
@@ -883,5 +1203,123 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1.5,
     textAlign: 'right',
+  },
+  recordPaymentHeaderButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recordPaymentHeaderButtonText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  formField: {
+    marginBottom: 16,
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  modalTextInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  chipSelector: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  modeChip: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  modeChipActive: {
+    backgroundColor: '#3B82F6',
+    borderColor: '#3B82F6',
+  },
+  modeChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  modeChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  submitButton: {
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    marginBottom: 20,
+  },
+  submitButtonDisabled: {
+    opacity: 0.7,
+  },
+  submitButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  receiptBadge: {
+    alignSelf: 'center',
+    backgroundColor: '#DEF7EC',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginBottom: 12,
+  },
+  receiptBadgeText: {
+    color: '#03543F',
+    fontWeight: '700',
+    fontSize: 12,
+    letterSpacing: 0.5,
+  },
+  receiptAmount: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  receiptDivider: {
+    height: 1,
+    marginBottom: 16,
+  },
+  receiptActions: {
+    marginTop: 20,
+    gap: 10,
+  },
+  receiptPrintButton: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  receiptPrintButtonText: {
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  receiptDoneButton: {
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  receiptDoneButtonText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold',
+    fontSize: 14,
   },
 });

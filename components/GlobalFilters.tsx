@@ -14,11 +14,15 @@ import { useGlobalFilters } from "@/contexts/GlobalFiltersContext";
 interface GlobalFiltersProps {
   showInline?: boolean;
   compact?: boolean;
+  showReset?: boolean;
+  onReset?: () => void;
 }
 
 export const GlobalFilters: React.FC<GlobalFiltersProps> = ({
   showInline = false,
   compact = false,
+  showReset = false,
+  onReset,
 }) => {
   const { colors } = useTheme();
   const {
@@ -30,7 +34,16 @@ export const GlobalFilters: React.FC<GlobalFiltersProps> = ({
     academicYears,
     branchesLoading,
     academicYearsLoading,
+    resetFilters,
   } = useGlobalFilters();
+
+  const handleReset = () => {
+    if (onReset) {
+      onReset();
+    } else {
+      resetFilters();
+    }
+  };
 
   const handleSelectBranch = (branchId: number) => {
     try {
@@ -308,6 +321,19 @@ export const GlobalFilters: React.FC<GlobalFiltersProps> = ({
             ▼
           </Text>
         </TouchableOpacity>
+
+        {(showReset || onReset) && (
+          <TouchableOpacity
+            style={[styles.resetButton, { borderColor: colors.border }]}
+            onPress={handleReset}
+            accessibilityRole="button"
+            accessibilityLabel="Reset filters"
+          >
+            <Text style={[styles.resetButtonText, { color: colors.primary }]}>
+              ↺ Reset
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {renderBranchModal()}
@@ -375,7 +401,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modalContent: {
-    width: "80%",
+    width: "88%",
+    maxWidth: 480,
     maxHeight: "70%",
     borderRadius: 12,
     elevation: 8,
@@ -386,7 +413,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: "rgba(150, 150, 150, 0.2)",
   },
   modalTitle: {
     fontSize: 18,
@@ -419,5 +446,17 @@ const styles = StyleSheet.create({
   },
   loading: {
     padding: 20,
+  },
+  resetButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  resetButtonText: {
+    fontSize: 13,
+    fontWeight: "600",
   },
 });

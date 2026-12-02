@@ -1,9 +1,12 @@
 
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
+import { useHostelVisitors } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 
@@ -22,45 +25,29 @@ interface Visitor {
 export default function VisitorListScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const { selectedBranch } = useGlobalFilters();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [dateRange, setDateRange] = useState('Today');
 
-  const visitors: Visitor[] = [
-    {
-      id: '1',
-      visitorName: 'Robert Johnson',
-      visitingStudent: 'John Smith',
-      studentRoom: 'H101',
-      purpose: 'Family Visit',
-      inTime: '2024-01-20 14:30',
-      outTime: null,
-      status: 'In',
-      contactNo: '+1234567890'
-    },
-    {
-      id: '2',
-      visitorName: 'Mary Wilson',
-      visitingStudent: 'Emily Davis',
-      studentRoom: 'H205',
-      purpose: 'Academic Discussion',
-      inTime: '2024-01-20 10:15',
-      outTime: '2024-01-20 16:45',
-      status: 'Completed',
-      contactNo: '+1234567891'
-    },
-    {
-      id: '3',
-      visitorName: 'David Brown',
-      visitingStudent: 'Alex Thompson',
-      studentRoom: 'H303',
-      purpose: 'Personal Visit',
-      inTime: '2024-01-19 13:20',
-      outTime: '2024-01-19 18:30',
-      status: 'Completed',
-      contactNo: '+1234567892'
-    }
-  ];
+  const { data: apiVisitors = [], refetch: refetchVisitors } = useHostelVisitors({ branch: selectedBranch });
+
+  const visitors: Visitor[] = useMemo(() => {
+    return (Array.isArray(apiVisitors) ? apiVisitors : []).map((v: any) => {
+      const isOut = String(v.status || '').toLowerCase() === 'checked_out' || String(v.status || '').toLowerCase() === 'checked out';
+      return {
+        id: String(v.id),
+        visitorName: v.visitor_name || v.name || 'Visitor',
+        visitingStudent: v.student_name || v.student?.name || 'Student',
+        studentRoom: v.room_number || 'H-101',
+        purpose: v.purpose || 'Visit',
+        inTime: `${v.visit_date || ''} ${v.in_time || ''}`.trim() || 'N/A',
+        outTime: v.out_time ? `${v.visit_date || ''} ${v.out_time}`.trim() : null,
+        status: isOut ? 'Completed' : 'In',
+        contactNo: v.phone_number || v.phone || 'N/A',
+      };
+    });
+  }, [apiVisitors]);
 
   const filteredVisitors = visitors.filter(visitor => {
     const matchesSearch = visitor.visitorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -68,9 +55,14 @@ export default function VisitorListScreen() {
     return matchesSearch;
   });
 
-  const handleCheckOut = (visitorId: string) => {
-    // Logic to mark visitor as checked out
-    console.log('Checking out visitor:', visitorId);
+  const handleCheckOut = async (visitorId: string) => {
+    try {
+      await apiService.checkOutVisitor(Number(visitorId));
+      refetchVisitors();
+      Alert.alert('Success', 'Visitor checked out cleanly.');
+    } catch {
+      Alert.alert('Error', 'Failed to check out visitor.');
+    }
   };
 
   const renderVisitorCard = (visitor: Visitor) => (

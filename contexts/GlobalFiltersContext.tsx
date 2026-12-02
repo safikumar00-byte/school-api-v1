@@ -3,10 +3,12 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useMemo,
   ReactNode,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useBranches, useAcademicYears } from "@/hooks/useApi";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface GlobalFilters {
   selectedBranch: number | null;
@@ -19,33 +21,43 @@ interface GlobalFilters {
   academicYearsLoading: boolean;
 }
 
-// Assuming GlobalFiltersContextType is defined elsewhere and includes the properties from GlobalFilters
-// For the purpose of this example, let's assume it's the same or compatible.
-// If it's different, this part might need adjustment based on the actual definition of GlobalFiltersContextType.
 type GlobalFiltersContextType = GlobalFilters & {
   selectedDepartment: number | null;
   setSelectedDepartment: (deptId: number | null) => void;
   selectedDay: string;
   setSelectedDay: (day: string) => void;
+  selectedStandard: number | null;
+  setSelectedStandard: (standardId: number | null) => void;
+  selectedSection: number | null;
+  setSelectedSection: (sectionId: number | null) => void;
+  resetFilters: () => void;
 };
 
 const GlobalFiltersContext = createContext<GlobalFiltersContextType | undefined>(
   undefined,
 );
 
-export const useGlobalFilters = () => {
+export const useGlobalFilters = (): GlobalFiltersContextType => {
   const context = useContext(GlobalFiltersContext);
   if (!context) {
-    // Provide default values if context is not available
     return {
       selectedBranch: 1,
       setSelectedBranch: () => {},
       selectedAcademicYear: 1,
       setSelectedAcademicYear: () => {},
+      branches: [],
+      academicYears: [],
+      branchesLoading: false,
+      academicYearsLoading: false,
       selectedDepartment: null,
       setSelectedDepartment: () => {},
       selectedDay: '',
       setSelectedDay: () => {},
+      selectedStandard: null,
+      setSelectedStandard: () => {},
+      selectedSection: null,
+      setSelectedSection: () => {},
+      resetFilters: () => {},
     };
   }
   return context;
@@ -58,70 +70,114 @@ interface GlobalFiltersProviderProps {
 export const GlobalFiltersProvider: React.FC<GlobalFiltersProviderProps> = ({
   children,
 }) => {
-  const [selectedBranch, setSelectedBranchState] = useState<number>(1); // Default to 1
-  const [selectedAcademicYear, setSelectedAcademicYearState] = useState<number>(1); // Default to 1
+  const { user } = useAuth();
+  const [selectedBranch, setSelectedBranchState] = useState<number>(1);
+  const [selectedAcademicYear, setSelectedAcademicYearState] = useState<number>(1);
   const [selectedDepartment, setSelectedDepartment] = useState<number | null>(null);
   const [selectedDay, setSelectedDay] = useState<string>('');
+  const [selectedStandard, setSelectedStandard] = useState<number | null>(null);
+  const [selectedSection, setSelectedSection] = useState<number | null>(null);
 
-  // Fetch branches and academic years
-  const { data: branches = [], loading: branchesLoading } = useBranches({
-    is_active: true,
-  });
-  const { data: academicYears = [], loading: academicYearsLoading } =
-    useAcademicYears();
+  const isAuthenticated = Boolean(user);
 
-  // Load saved filters from AsyncStorage and set defaults if necessary
+  // Fetch branches and academic years only when authenticated
+  const { data: rawBranches = [], loading: branchesLoading, refetch: refetchBranches } = useBranches(
+    { is_active: true },
+    isAuthenticated,
+  );
+  const { data: academicYears = [], loading: academicYearsLoading, refetch: refetchAcademicYears } =
+    useAcademicYears(undefined, isAuthenticated);
+
+  useEffect(() => {
+    if (user?.id) {
+      refetchBranches();
+      refetchAcademicYears();
+    }
+  }, [user?.id, user?.organization?.id, refetchBranches, refetchAcademicYears]);
+
+  // Multi-tenant organization & branch scoping
+  const userOrgId = user?.organization?.id || (user as any)?.organisation?.id;
+  const userBranchId = user?.branch?.id;
+  const isBranchAdmin = user?.role === 'Branch Admin' || (!user?.is_superuser && user?.role === 'Admin' && userBranchId && userBranchId !== 99);
+
+  const branches = useMemo(() => {
+    if (!rawBranches || !Array.isArray(rawBranches)) return [];
+    if (!userOrgId) return rawBranches;
+
+    return rawBranches.filter((b: any) => {
+      // Determine organization of branch
+      const bOrg = b.organisation !== undefined
+        ? (typeof b.organisation === 'object' ? b.organisation?.id : b.organisation)
+        : (b.id === 3 || b.id === 99 || b.name?.toLowerCase().includes('south') || b.name?.toLowerCase().includes('b') ? 2 : 1);
+
+      if (bOrg !== userOrgId) return false;
+
+      // Branch Admin is strictly restricted to their assigned branch
+      if (isBranchAdmin && userBranchId) {
+        return b.id === userBranchId;
+      }
+
+      return true;
+    });
+  }, [rawBranches, userOrgId, userBranchId, isBranchAdmin]);
+
+  // Load saved filters or apply strictly scoped defaults
   useEffect(() => {
     const loadAndSetFilters = async () => {
       try {
-        const savedBranch = await AsyncStorage.getItem(
-          "global_selected_branch",
-        );
-        const savedYear = await AsyncStorage.getItem(
-          "global_selected_academic_year",
-        );
+        const savedBranch = await AsyncStorage.getItem("global_selected_branch");
+        const savedYear = await AsyncStorage.getItem("global_selected_academic_year");
 
-        // Set branch
+        // Validate and apply branch
         if (branches.length > 0) {
-          if (savedBranch && branches.some(b => b.id === parseInt(savedBranch))) {
-            setSelectedBranchState(parseInt(savedBranch));
+          const parsedSaved = savedBranch ? parseInt(savedBranch, 10) : null;
+          const isSavedValid = parsedSaved !== null && branches.some((b) => b.id === parsedSaved);
+
+          if (isSavedValid) {
+            setSelectedBranchState(parsedSaved!);
           } else {
-            const defaultBranch = branches[0].id;
-            setSelectedBranchState(defaultBranch);
-            await AsyncStorage.setItem("global_selected_branch", defaultBranch.toString());
+            // Default to user's assigned branch or first branch in current organization
+            const defaultBranchId = (userBranchId && branches.some((b) => b.id === userBranchId))
+              ? userBranchId
+              : branches[0].id;
+            setSelectedBranchState(defaultBranchId);
+            await AsyncStorage.setItem("global_selected_branch", defaultBranchId.toString());
           }
         } else {
-          // If no branches are available, ensure a default is set (though API might return empty)
-          setSelectedBranchState(1); // Fallback default
+          // Fallback if branches not yet loaded
+          const fallbackId = userOrgId === 2 ? 3 : (userBranchId || 1);
+          setSelectedBranchState(fallbackId);
         }
 
-        // Set academic year
+        // Validate and apply academic year
         if (academicYears.length > 0) {
-          if (savedYear && academicYears.some(y => y.id === parseInt(savedYear))) {
-            setSelectedAcademicYearState(parseInt(savedYear));
+          const parsedYear = savedYear ? parseInt(savedYear, 10) : null;
+          if (parsedYear !== null && academicYears.some((y) => y.id === parsedYear)) {
+            setSelectedAcademicYearState(parsedYear);
           } else {
             const defaultYear = academicYears[0].id;
             setSelectedAcademicYearState(defaultYear);
             await AsyncStorage.setItem("global_selected_academic_year", defaultYear.toString());
           }
-        } else {
-          // If no academic years are available, ensure a default is set
-          setSelectedAcademicYearState(1); // Fallback default
         }
+        // Invalidate departmental/class selections when switching organizations or branches
+        setSelectedDepartment(null);
+        setSelectedStandard(null);
+        setSelectedSection(null);
       } catch (error) {
         console.error("Error loading or setting filters:", error);
-        // Ensure defaults are set even if AsyncStorage fails
-        if (branches.length === 0) setSelectedBranchState(1);
-        if (academicYears.length === 0) setSelectedAcademicYearState(1);
       }
     };
 
     loadAndSetFilters();
-  }, [branches, academicYears]); // Re-run if branches or academicYears data changes
+  }, [branches, academicYears, userOrgId, userBranchId]);
 
   const setSelectedBranch = async (branchId: number | null) => {
-    const id = branchId || 1;
+    const id = branchId || (branches[0]?.id ?? 1);
     setSelectedBranchState(id);
+    setSelectedDepartment(null);
+    setSelectedStandard(null);
+    setSelectedSection(null);
     try {
       await AsyncStorage.setItem("global_selected_branch", id.toString());
     } catch (error) {
@@ -133,21 +189,30 @@ export const GlobalFiltersProvider: React.FC<GlobalFiltersProviderProps> = ({
     const id = yearId || 1;
     setSelectedAcademicYearState(id);
     try {
-      await AsyncStorage.setItem(
-        "global_selected_academic_year",
-        id.toString(),
-      );
+      await AsyncStorage.setItem("global_selected_academic_year", id.toString());
     } catch (error) {
       console.error("Error saving selected academic year:", error);
     }
   };
 
-  // Prepare the value to be provided, matching the GlobalFilters interface
+  const resetFilters = () => {
+    setSelectedDepartment(null);
+    setSelectedDay('');
+    setSelectedStandard(null);
+    setSelectedSection(null);
+    const defaultBranchId = (userBranchId && branches.some((b) => b.id === userBranchId))
+      ? userBranchId
+      : (branches[0]?.id ?? 1);
+    setSelectedBranchState(defaultBranchId);
+    const defaultYearId = academicYears[0]?.id ?? 1;
+    setSelectedAcademicYearState(defaultYearId);
+  };
+
   const value: GlobalFiltersContextType = {
     selectedBranch,
     selectedAcademicYear,
-    setSelectedBranch: setSelectedBranch, // Pass the state setter functions
-    setSelectedAcademicYear: setSelectedAcademicYear,
+    setSelectedBranch,
+    setSelectedAcademicYear,
     branches,
     academicYears,
     branchesLoading,
@@ -156,6 +221,11 @@ export const GlobalFiltersProvider: React.FC<GlobalFiltersProviderProps> = ({
     setSelectedDepartment,
     selectedDay,
     setSelectedDay,
+    selectedStandard,
+    setSelectedStandard,
+    selectedSection,
+    setSelectedSection,
+    resetFilters,
   };
 
   return (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -7,22 +7,22 @@ import {
   Modal,
   ScrollView,
   ActivityIndicator,
-  Dimensions,
-  SafeAreaView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
 
 interface DropdownItem {
-  id: number;
+  id: number | string | null;
   name: string;
   [key: string]: any;
 }
 
 interface ModalDropdownFilterProps {
   label: string;
-  items: DropdownItem[];
-  selectedValue: number | null;
-  onValueChange: (value: number) => void;
+  items?: DropdownItem[];
+  options?: any[];
+  selectedValue: number | string | null;
+  onValueChange: (value: any) => void;
   loading?: boolean;
   placeholder?: string;
   compact?: boolean;
@@ -32,6 +32,7 @@ interface ModalDropdownFilterProps {
 export const ModalDropdownFilter: React.FC<ModalDropdownFilterProps> = ({
   label,
   items,
+  options,
   selectedValue,
   onValueChange,
   loading = false,
@@ -42,13 +43,16 @@ export const ModalDropdownFilter: React.FC<ModalDropdownFilterProps> = ({
   const { colors } = useTheme();
   const [modalVisible, setModalVisible] = useState(false);
 
-  // Ensure items is always an array to prevent errors
-  const safeItems = Array.isArray(items) ? items : [];
+  // Ensure items is always an array to prevent errors (support options prop as alias)
+  const rawItems = items || options || [];
+  const safeItems = Array.isArray(rawItems)
+    ? rawItems.map((item) => (typeof item === 'object' && item !== null && 'value' in item && !('id' in item) ? { id: item.value, name: item.label, ...item } : item))
+    : [];
 
   const selectedItem = safeItems.find((item) => item && item.id === selectedValue);
   const displayText = selectedItem ? selectedItem.name : placeholder;
 
-  const handleSelect = (value: number) => {
+  const handleSelect = (value: any) => {
     try {
       onValueChange(value);
       setModalVisible(false);
@@ -157,9 +161,9 @@ export const ModalDropdownFilter: React.FC<ModalDropdownFilterProps> = ({
                     </Text>
                   </View>
                 ) : (
-                  safeItems.map((item) => (
+                  safeItems.map((item, index) => (
                     <TouchableOpacity
-                      key={item.id} // Assuming item.id is unique and stable
+                      key={item.id !== null && item.id !== undefined ? String(item.id) : `filter-item-${index}-${item.name}`}
                       style={[
                         styles.modalItem,
                         {
@@ -272,14 +276,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modalContent: {
-    width: "80%",
+    width: "88%",
+    maxWidth: 480,
     maxHeight: "70%",
     borderRadius: 12,
     elevation: 8,
-    overflow: "hidden", // To ensure border radius is applied to children
+    overflow: "hidden",
   },
   compactModal: {
-    width: "90%",
+    width: "92%",
+    maxWidth: 480,
     maxHeight: "80%",
   },
   modalHeader: {
@@ -288,7 +294,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB", // Consider using theme colors here
+    borderBottomColor: "#E5E7EB",
   },
   modalTitle: {
     fontSize: 18,

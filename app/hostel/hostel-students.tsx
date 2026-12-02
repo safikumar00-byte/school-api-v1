@@ -9,6 +9,7 @@ import {
   RefreshControl,
   Alert,
   TextInput,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,7 +19,9 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
-import { useUsers, useRooms, useStandards } from '@/hooks/useApi';
+import { EmptyState } from '@/components/EmptyState';
+import { useHostelStudents, useRooms, useStandards } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface HostelStudent {
   id: number;
@@ -50,6 +53,23 @@ export default function HostelStudentsScreen() {
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [selectedStandard, setSelectedStandard] = useState<number | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
+  const [selectedStudent, setSelectedStudent] = useState<any | null>(null);
+  const [transferRoomId, setTransferRoomId] = useState<number | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedRoom(null);
+    setSelectedStandard(null);
+    setSelectedStatus(null);
+  };
+
+  const hasActiveFilters = Boolean(
+    searchQuery ||
+    selectedRoom !== null ||
+    selectedStandard !== null ||
+    selectedStatus !== null
+  );
 
   const {
     selectedBranch,
@@ -60,12 +80,10 @@ export default function HostelStudentsScreen() {
     setSelectedAcademicYear
   } = useGlobalFilters();
 
-  // Fetch students with filters
+  // Fetch hostel resident students cleanly
   const studentsParams = useMemo(() => ({
     branch: selectedBranch,
     academic_year: selectedAcademicYear,
-    role: 'student',
-    is_hostel_student: true,
     ...(selectedStandard && { standard: selectedStandard }),
     ...(searchQuery && { search: searchQuery }),
   }), [selectedBranch, selectedAcademicYear, selectedStandard, searchQuery]);
@@ -75,9 +93,9 @@ export default function HostelStudentsScreen() {
     loading: studentsLoading,
     error: studentsError,
     refetch: refetchStudents
-  } = useUsers(studentsParams);
+  } = useHostelStudents(studentsParams);
 
-  const { data: rooms = [] } = useRooms({ branch: selectedBranch });
+  const { data: rooms = [], refetch: refetchRooms } = useRooms({ branch: selectedBranch });
   const { data: standards = [] } = useStandards({
     branch: selectedBranch,
     academic_year: selectedAcademicYear
@@ -105,6 +123,14 @@ export default function HostelStudentsScreen() {
   const filteredStudents = useMemo(() => {
     let filtered = students;
 
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter((st: any) =>
+        (`${st.first_name || ''} ${st.last_name || ''} ${st.name || ''}`).toLowerCase().includes(q) ||
+        (st.room?.room_number || '').toLowerCase().includes(q)
+      );
+    }
+
     if (selectedRoom) {
       filtered = filtered.filter((student: any) =>
         student.room?.room_number === selectedRoom
@@ -116,48 +142,57 @@ export default function HostelStudentsScreen() {
     }
 
     return filtered;
-  }, [students, selectedRoom, selectedStatus]);
-
-
+  }, [students, searchQuery, selectedRoom, selectedStatus]);
 
   const getStatusColor = (status: any) => {
-    switch (status?.toLowerCase()) {
-      case true: return '#10B981';
-      case false: return '#F59E0B';
+    switch (String(status || '').toLowerCase()) {
+      case 'allocated':
+      case 'true': return '#10B981';
+      case 'pending':
+      case 'false': return '#F59E0B';
       case 'checked out': return '#6B7280';
       default: return '#8B5CF6';
     }
   };
 
   const handleStudentAction = (student: any) => {
-    const firstName = student?.user?.first_name || student?.first_name || '';
-    const lastName = student?.user?.last_name || student?.last_name || '';
+    setTransferRoomId(null);
+    setSelectedStudent(student);
+  };
 
-    if (student.status === 'Pending') {
-      Alert.alert(
-        'Room Allocation',
-        `Allocate a room for ${firstName} ${lastName}?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Allocate', onPress: () => console.log('Allocate room for:', student.id) }
-        ]
-      );
-    } else {
-      // Show student details in alert
-      const studentDetails = `
-Name: ${firstName} ${lastName}
-Email: ${student.user?.email || 'N/A'}
-Class: ${student.standard?.name || 'N/A'}
-Room: ${student.room ? `${student.room.room_number} (Floor ${student.room.floor})` : 'Not Allocated'}
-Status: ${student.status}
-${student.allocation_date ? `Allocated Date: ${new Date(student.allocation_date).toLocaleDateString()}` : ''}
-      `.trim();
+  const handleTransferRoom = async () => {
+    if (!selectedStudent?.bed_id || !transferRoomId) {
+      Alert.alert('Select Room', 'Choose a destination room with vacant beds.');
+      return;
+    }
+    try {
+      setTransferBusy(true);
+      await apiService.transferHostelBed({
+        from_bed_id: selectedStudent.bed_id,
+        target_room_id: transferRoomId,
+      });
+      await Promise.all([refetchStudents(), refetchRooms()]);
+      setSelectedStudent(null);
+      Alert.alert('Success', 'Student room transfer completed.');
+    } catch (err: any) {
+      Alert.alert('Transfer Error', err.response?.data?.detail || 'Failed to transfer student.');
+    } finally {
+      setTransferBusy(false);
+    }
+  };
 
-      Alert.alert(
-        'Student Details',
-        studentDetails,
-        [{ text: 'OK', style: 'default' }]
-      );
+  const handleVacateBed = async () => {
+    if (!selectedStudent?.bed_id) return;
+    try {
+      setTransferBusy(true);
+      await apiService.releaseHostelBed(selectedStudent.bed_id);
+      await Promise.all([refetchStudents(), refetchRooms()]);
+      setSelectedStudent(null);
+      Alert.alert('Vacated', 'Hostel bed allocation released.');
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to vacate bed.');
+    } finally {
+      setTransferBusy(false);
     }
   };
 
@@ -294,6 +329,15 @@ ${student.allocation_date ? `Allocated Date: ${new Date(student.allocation_date)
               onValueChange={setSelectedStatus}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                onPress={handleResetFilters}
+                style={[styles.resetButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>↺ Reset</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -331,11 +375,13 @@ ${student.allocation_date ? `Allocated Date: ${new Date(student.allocation_date)
           }
         >
           {filteredStudents.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No students found for the selected criteria
-              </Text>
-            </View>
+            <EmptyState
+              icon="👥"
+              title="No Students Found"
+              description={hasActiveFilters ? "No students match your selected filters." : "No students currently allocated to hostel in this branch."}
+              actionText={hasActiveFilters ? "Reset Filters" : undefined}
+              onAction={hasActiveFilters ? handleResetFilters : undefined}
+            />
           ) : (
             <View style={styles.studentsList}>
               {filteredStudents.map(renderStudentCard)}
@@ -343,6 +389,63 @@ ${student.allocation_date ? `Allocated Date: ${new Date(student.allocation_date)
           )}
         </ScrollView>
       )}
+      {/* Student Transfer / Vacate Modal */}
+      <Modal visible={!!selectedStudent} transparent={true} animationType="slide" onRequestClose={() => setSelectedStudent(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.textPrimary }}>
+                {selectedStudent?.first_name} {selectedStudent?.last_name}
+              </Text>
+              <TouchableOpacity onPress={() => setSelectedStudent(null)}>
+                <Text style={{ fontSize: 18, color: colors.primary }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 6 }}>
+              Room: {selectedStudent?.room?.room_number || 'Unassigned'} • Bed: {selectedStudent?.bed_number || 'N/A'}
+            </Text>
+            <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 12 }}>
+              Class: {selectedStudent?.standard?.name || 'N/A'} • Allocated: {selectedStudent?.allocation_date || 'N/A'}
+            </Text>
+            {selectedStudent?.bed_id && (
+              <>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary, marginBottom: 6 }}>Transfer to Vacant Room</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {rooms.filter((r: any) => r.id !== selectedStudent?.room?.id && (r.available || 0) > 0).map((r: any) => (
+                      <TouchableOpacity
+                        key={r.id}
+                        style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: transferRoomId === r.id ? colors.primary : colors.border, backgroundColor: transferRoomId === r.id ? colors.primary + '20' : colors.background }}
+                        onPress={() => setTransferRoomId(r.id)}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: transferRoomId === r.id ? colors.primary : colors.textPrimary }}>
+                          {r.room_number} ({r.available} free)
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </ScrollView>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <TouchableOpacity
+                    style={{ flex: 1, backgroundColor: '#3B82F6', paddingVertical: 11, borderRadius: 8, alignItems: 'center' }}
+                    onPress={handleTransferRoom}
+                    disabled={transferBusy}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Transfer Room</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ flex: 1, backgroundColor: '#EF4444', paddingVertical: 11, borderRadius: 8, alignItems: 'center' }}
+                    onPress={handleVacateBed}
+                    disabled={transferBusy}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Vacate Bed</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -375,6 +478,18 @@ const styles = StyleSheet.create({
   },
   filtersLabel: {
     fontSize: 14,
+    fontWeight: '600',
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignSelf: 'center',
+    marginLeft: 8,
+  },
+  resetButtonText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   content: {

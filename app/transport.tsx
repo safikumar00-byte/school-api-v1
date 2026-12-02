@@ -75,15 +75,18 @@ export default function TransportScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
+  const isAdminUser = Boolean(
+    user?.is_superuser || (user?.role || '').toLowerCase() === 'admin'
+  );
   const [drawerVisible, setDrawerVisible] = useState(false);
-  // const [selectedBranch, setSelectedBranch] = useState<number>(1);
-  // const [selectedAcademicYear, setSelectedAcademicYear] = useState<number>(1);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'vehicles' | 'trips' | 'drivers'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'vehicles' | 'trips' | 'drivers' | 'assignments'>('dashboard');
   const [modalVisible, setModalVisible] = useState(false);
-  const [modalType, setModalType] = useState<'vehicle' | 'trip' | null>(null);
+  const [modalType, setModalType] = useState<'vehicle' | 'trip' | 'driver' | 'assignment' | null>(null);
+  const [editingVehicleId, setEditingVehicleId] = useState<number | null>(null);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [drivers, setDrivers] = useState<any[]>([]);
+  const [assignments, setAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const { selectedBranch, selectedAcademicYear } = useGlobalFilters();
 
@@ -105,16 +108,34 @@ export default function TransportScreen() {
     seats: '',
     license_plate: '',
     driver_id: null as number | null,
+    status: 'active' as 'active' | 'inactive' | 'maintenance',
   });
 
   const [tripForm, setTripForm] = useState({
+    route_name: '',
     driver_id: null as number | null,
     secondary_driver_id: null as number | null,
     vehicle_id: null as number | null,
     start_point: '',
     end_point: '',
-    departure_time: '',
+    departure_time: '07:30 AM',
     parking_location: '',
+    stops_text: '',
+  });
+
+  const [driverForm, setDriverForm] = useState({
+    name: '',
+    phone: '',
+    license_number: '',
+    license_expiry: '2029-12-31',
+  });
+
+  const [assignmentForm, setAssignmentForm] = useState({
+    student_name: '',
+    standard: 'Grade 10',
+    section: 'Section A',
+    trip_id: null as number | null,
+    stop_name: '',
   });
 
   // Fetch data
@@ -125,18 +146,17 @@ export default function TransportScreen() {
     try {
       setLoading(true);
 
-      const [vehiclesResponse, tripsResponse, driversResponse] = await Promise.all([
-        apiService.getVehicles({ branch: selectedBranch }).catch(() => ({ results: null })),
-        apiService.getTrips({ branch: selectedBranch }).catch(() => ({ results: null })),
-        apiService.getDrivers({ branch: selectedBranch }).catch(() => ({ results: null }))
+      const [vehiclesResponse, tripsResponse, driversResponse, assignmentsResponse] = await Promise.all([
+        apiService.getVehicles({ branch: selectedBranch }).catch(() => ({ results: [] })),
+        apiService.getTrips({ branch: selectedBranch }).catch(() => ({ results: [] })),
+        apiService.getDrivers({ branch: selectedBranch }).catch(() => ({ results: [] })),
+        apiService.getTransportAssignments({ branch: selectedBranch }).catch(() => ({ results: [] })),
       ]);
 
       setVehicles(vehiclesResponse.results || []);
       setTrips(tripsResponse.results || []);
       setDrivers(driversResponse.results || []);
-
-      calculateStats();
-
+      setAssignments(assignmentsResponse.results || []);
     } catch (error) {
       console.error('Error fetching transport data:', error);
     } finally {
@@ -250,47 +270,123 @@ export default function TransportScreen() {
 
   const handleCreateVehicle = async () => {
     try {
-      if (!vehicleForm.name || !vehicleForm.license_plate || !vehicleForm.seats) {
-        Alert.alert('Error', 'Please fill all required fields');
+      if (!vehicleForm.name.trim() || !vehicleForm.license_plate.trim() || !vehicleForm.seats) {
+        Alert.alert('Error', 'Please fill all required vehicle fields');
+        return;
+      }
+      const seatsNum = parseInt(vehicleForm.seats, 10);
+      if (isNaN(seatsNum) || seatsNum <= 0) {
+        Alert.alert('Validation Error', 'Seats must be a positive number');
         return;
       }
 
-      await apiService.createVehicle({
-        ...vehicleForm,
-        seats: parseInt(vehicleForm.seats),
-        branch: selectedBranch,
-        academic_year: selectedAcademicYear,
-      });
+      if (editingVehicleId) {
+        await apiService.updateVehicle(editingVehicleId, {
+          ...vehicleForm,
+          seats: seatsNum,
+          total_seats: seatsNum,
+          registration_number: vehicleForm.license_plate,
+        });
+        Alert.alert('Success', 'Vehicle updated successfully');
+      } else {
+        await apiService.createVehicle({
+          ...vehicleForm,
+          seats: seatsNum,
+          branch: selectedBranch,
+          academic_year: selectedAcademicYear,
+        });
+        Alert.alert('Success', 'Vehicle added successfully');
+      }
 
-      Alert.alert('Success', 'Vehicle added successfully');
       setModalVisible(false);
+      setEditingVehicleId(null);
       resetVehicleForm();
       fetchTransportData();
-    } catch (error) {
-      Alert.alert('Error', 'Failed to add vehicle');
+    } catch (error: any) {
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to save vehicle');
     }
   };
 
   const handleCreateTrip = async () => {
     try {
-      if (!tripForm.driver_id || !tripForm.vehicle_id || !tripForm.start_point || !tripForm.end_point) {
-        Alert.alert('Error', 'Please fill all required fields');
+      if (!tripForm.driver_id || !tripForm.vehicle_id || !tripForm.start_point.trim() || !tripForm.end_point.trim()) {
+        Alert.alert('Error', 'Please select Driver, Vehicle, Start Point, and End Point');
         return;
       }
 
+      const stopsList = tripForm.stops_text
+        ? tripForm.stops_text.split(',').map((s) => s.trim()).filter(Boolean).map((stop_name) => ({ stop_name }))
+        : [];
+
       await apiService.createTrip({
         ...tripForm,
+        stops: stopsList,
         branch: selectedBranch,
         academic_year: selectedAcademicYear,
       });
 
-      Alert.alert('Success', 'Trip created successfully');
+      Alert.alert('Success', 'Route / Trip created successfully');
       setModalVisible(false);
       resetTripForm();
       fetchTransportData();
-    } catch (error) {
-      Alert.alert('Error', 'Failed to create trip');
+    } catch (error: any) {
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to create trip');
     }
+  };
+
+  const handleCreateDriver = async () => {
+    try {
+      if (!driverForm.name.trim() || !driverForm.license_number.trim()) {
+        Alert.alert('Error', 'Driver name and license number are required');
+        return;
+      }
+      await apiService.createDriver({
+        ...driverForm,
+        branch: selectedBranch,
+      });
+      Alert.alert('Success', 'Driver added successfully');
+      setModalVisible(false);
+      setDriverForm({ name: '', phone: '', license_number: '', license_expiry: '2029-12-31' });
+      fetchTransportData();
+    } catch (error: any) {
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to add driver');
+    }
+  };
+
+  const handleAssignStudent = async () => {
+    try {
+      if (!assignmentForm.student_name.trim() || !assignmentForm.trip_id) {
+        Alert.alert('Error', 'Please enter student name and select a route');
+        return;
+      }
+      await apiService.assignStudentTransport({
+        ...assignmentForm,
+      });
+      Alert.alert('Success', 'Student assigned to transport route');
+      setModalVisible(false);
+      setAssignmentForm({ student_name: '', standard: 'Grade 10', section: 'Section A', trip_id: null, stop_name: '' });
+      fetchTransportData();
+    } catch (error: any) {
+      Alert.alert('Assignment Error', error.response?.data?.detail || 'Failed to assign student transport');
+    }
+  };
+
+  const handleRemoveAssignment = (assignment: any) => {
+    Alert.alert('Remove Assignment', `Remove ${assignment.student_name} from ${assignment.route_name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiService.removeTransportAssignment(assignment.id);
+            fetchTransportData();
+          } catch {
+            Alert.alert('Error', 'Failed to remove transport assignment');
+          }
+        },
+      },
+    ]);
   };
 
   const resetVehicleForm = () => {
@@ -300,18 +396,21 @@ export default function TransportScreen() {
       seats: '',
       license_plate: '',
       driver_id: null,
+      status: 'active',
     });
   };
 
   const resetTripForm = () => {
     setTripForm({
+      route_name: '',
       driver_id: null,
       secondary_driver_id: null,
       vehicle_id: null,
       start_point: '',
       end_point: '',
-      departure_time: '',
+      departure_time: '07:30 AM',
       parking_location: '',
+      stops_text: '',
     });
   };
 
@@ -430,11 +529,22 @@ export default function TransportScreen() {
     <FlatList
       data={vehicles}
       keyExtractor={(item) => item.id.toString()}
-      renderItem={({ item }) => (
+      renderItem={({ item }: { item: any }) => (
         <TouchableOpacity
           style={[styles.vehicleCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
           onPress={() => {
-            // Handle vehicle detail view
+            if (!isAdminUser) return;
+            setEditingVehicleId(item.id);
+            setVehicleForm({
+              name: item.name || '',
+              type: item.type || 'Bus',
+              seats: String(item.total_seats || item.seats || ''),
+              license_plate: item.license_plate || item.registration_number || '',
+              driver_id: item.driver_id || null,
+              status: item.status || 'active',
+            });
+            setModalType('vehicle');
+            setModalVisible(true);
           }}
         >
           <View style={styles.vehicleHeader}>
@@ -443,28 +553,30 @@ export default function TransportScreen() {
             </Text>
             <View style={[
               styles.statusBadge,
-              { backgroundColor: item.vehicle_type === 'bus' ? '#4CAF50' : item.vehicle_type === 'van' ? '#FF9800' : '#F44336' }
+              { backgroundColor: item.status === 'active' ? '#4CAF50' : item.status === 'maintenance' ? '#FF9800' : '#F44336' }
             ]}>
               <Text style={styles.statusText}>
-                {item.vehicle_type ? item.vehicle_type.charAt(0).toUpperCase() + item.vehicle_type.slice(1) : 'Unknown'}
+                {(item.status || 'active').toUpperCase()}
               </Text>
             </View>
           </View>
 
           <View style={styles.vehicleDetails}>
             <Text style={[styles.vehicleInfo, { color: colors.textSecondary }]}>
-              Seats: {item.total_seats}
+              Occupancy: {item.occupied_seats ?? 0} / {item.total_seats || item.seats} seats ({item.type || item.vehicle_type})
             </Text>
             <Text style={[styles.vehicleInfo, { color: colors.textSecondary }]}>
-              License: {item.registration_number}
+              Plate: {item.registration_number || item.license_plate}
             </Text>
             <Text style={[styles.vehicleInfo, { color: colors.textSecondary }]}>
               DOJ: {item.joining_date ? new Date(item.joining_date).toLocaleDateString() : '-'}
+              {isAdminUser ? ' • Tap to Edit' : ''}
             </Text>
           </View>
         </TouchableOpacity>
       )}
       contentContainerStyle={styles.listContent}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchTransportData} colors={[colors.primary]} />}
       ListEmptyComponent={
         <View style={styles.emptyContainer}>
           <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
@@ -541,24 +653,74 @@ export default function TransportScreen() {
       renderItem={({ item }) => (
         <View style={[styles.driverCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.driverName, { color: colors.textPrimary }]}>
-            {item.full_name}
+            {item.name || `${item.first_name || ''} ${item.last_name || ''}`.trim() || 'Driver'}
+          </Text>
+          <Text style={[styles.driverInfo, { color: colors.textSecondary }]}>
+            Phone: {item.phone || 'N/A'} • Exp: {item.experience_years || 0} yrs
           </Text>
           <Text style={[styles.driverInfo, { color: colors.textSecondary }]}>
             License: {item.license_number}
           </Text>
-          {item.license_expiry_date && (
+          {(item.license_expiry || item.license_expiry_date) && (
             <Text style={[styles.driverInfo, { color: colors.textSecondary }]}>
-              Expires: {new Date(item.license_expiry_date).toLocaleDateString()}
-              {/* Expires: {item.license_expiry_date} */}
+              Expires: {new Date(item.license_expiry || item.license_expiry_date).toLocaleDateString()}
             </Text>
           )}
         </View>
       )}
       contentContainerStyle={styles.listContent}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchTransportData} colors={[colors.primary]} />}
       ListEmptyComponent={
         <View style={styles.emptyContainer}>
           <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
             No drivers found
+          </Text>
+        </View>
+      }
+    />
+  );
+
+  const renderAssignments = () => (
+    <FlatList
+      data={assignments}
+      keyExtractor={(item) => item.id.toString()}
+      renderItem={({ item }) => (
+        <View style={[styles.tripCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.tripHeader}>
+            <Text style={[styles.tripRoute, { color: colors.textPrimary }]}>
+              {item.student_name} ({item.standard} - {item.section})
+            </Text>
+            <View style={[styles.statusBadge, { backgroundColor: item.status === 'Active' ? '#4CAF50' : '#9E9E9E' }]}>
+              <Text style={styles.statusText}>{item.status}</Text>
+            </View>
+          </View>
+          <View style={styles.tripDetails}>
+            <Text style={[styles.tripInfo, { color: colors.textSecondary }]}>
+              Route: {item.route_name}
+            </Text>
+            <Text style={[styles.tripInfo, { color: colors.textSecondary }]}>
+              Vehicle: {item.vehicle_name} • Stop: {item.stop_name} ({item.pickup_time})
+            </Text>
+            <Text style={[styles.tripInfo, { color: colors.primary }]}>
+              Transport Fee: {item.fee_status || 'Paid'}
+            </Text>
+          </View>
+          {isAdminUser && (
+            <TouchableOpacity
+              style={{ marginTop: 8, alignSelf: 'flex-end', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#EF4444' }}
+              onPress={() => handleRemoveAssignment(item)}
+            >
+              <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '600' }}>Remove Pass</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+      contentContainerStyle={styles.listContent}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchTransportData} colors={[colors.primary]} />}
+      ListEmptyComponent={
+        <View style={styles.emptyContainer}>
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+            No student transport assignments found
           </Text>
         </View>
       }
@@ -579,13 +741,21 @@ export default function TransportScreen() {
           <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-                {modalType === 'vehicle' ? 'Add Vehicle' : 'Create Trip'}
+                {modalType === 'vehicle'
+                  ? (editingVehicleId ? 'Edit Vehicle' : 'Add Vehicle')
+                  : modalType === 'driver'
+                    ? 'Add Driver'
+                    : modalType === 'assignment'
+                      ? 'Assign Student Transport'
+                      : 'Create Route / Trip'}
               </Text>
               <TouchableOpacity
                 onPress={() => {
                   setModalVisible(false);
                   setModalType(null);
-                  modalType === 'vehicle' ? resetVehicleForm() : resetTripForm();
+                  setEditingVehicleId(null);
+                  resetVehicleForm();
+                  resetTripForm();
                 }}
                 style={styles.closeButton}
               >
@@ -633,6 +803,24 @@ export default function TransportScreen() {
                     </View>
                   </View>
 
+                  {editingVehicleId && (
+                    <View style={styles.formGroup}>
+                      <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Status</Text>
+                      <View style={styles.radioGroup}>
+                        {(['active', 'maintenance', 'inactive'] as const).map((st) => (
+                          <TouchableOpacity
+                            key={st}
+                            style={styles.radioOption}
+                            onPress={() => setVehicleForm(prev => ({ ...prev, status: st }))}
+                          >
+                            <View style={[styles.radioCircle, { borderColor: colors.border }, vehicleForm.status === st && { backgroundColor: colors.primary }]} />
+                            <Text style={[styles.radioLabel, { color: colors.textPrimary }]}>{st.toUpperCase()}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+
                   <View style={styles.formGroup}>
                     <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Seats *</Text>
                     <TextInput
@@ -660,33 +848,148 @@ export default function TransportScreen() {
                     style={[styles.submitButton, { backgroundColor: colors.primary }]}
                     onPress={handleCreateVehicle}
                   >
-                    <Text style={styles.submitButtonText}>Add Vehicle</Text>
+                    <Text style={styles.submitButtonText}>{editingVehicleId ? 'Save Changes' : 'Add Vehicle'}</Text>
+                  </TouchableOpacity>
+                </>
+              ) : modalType === 'driver' ? (
+                <>
+                  <View style={styles.formGroup}>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Driver Name *</Text>
+                    <TextInput
+                      style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary }]}
+                      placeholder="Full name"
+                      placeholderTextColor={colors.textSecondary}
+                      value={driverForm.name}
+                      onChangeText={(t) => setDriverForm((p) => ({ ...p, name: t }))}
+                    />
+                  </View>
+                  <View style={styles.formGroup}>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>License Number *</Text>
+                    <TextInput
+                      style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary }]}
+                      placeholder="KA01-2020-001234"
+                      placeholderTextColor={colors.textSecondary}
+                      value={driverForm.license_number}
+                      onChangeText={(t) => setDriverForm((p) => ({ ...p, license_number: t }))}
+                    />
+                  </View>
+                  <View style={styles.formGroup}>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Phone</Text>
+                    <TextInput
+                      style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary }]}
+                      placeholder="+91 98765 00000"
+                      placeholderTextColor={colors.textSecondary}
+                      value={driverForm.phone}
+                      onChangeText={(t) => setDriverForm((p) => ({ ...p, phone: t }))}
+                    />
+                  </View>
+                  <TouchableOpacity style={[styles.submitButton, { backgroundColor: colors.primary }]} onPress={handleCreateDriver}>
+                    <Text style={styles.submitButtonText}>Add Driver</Text>
+                  </TouchableOpacity>
+                </>
+              ) : modalType === 'assignment' ? (
+                <>
+                  <View style={styles.formGroup}>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Student Name *</Text>
+                    <TextInput
+                      style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary }]}
+                      placeholder="e.g. Rohan Verma"
+                      placeholderTextColor={colors.textSecondary}
+                      value={assignmentForm.student_name}
+                      onChangeText={(t) => setAssignmentForm((p) => ({ ...p, student_name: t }))}
+                    />
+                  </View>
+                  <View style={styles.formGroup}>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Select Route / Trip *</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {trips.map((tr: any) => (
+                          <TouchableOpacity
+                            key={tr.id}
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: assignmentForm.trip_id === tr.id ? colors.primary : colors.border,
+                              backgroundColor: assignmentForm.trip_id === tr.id ? colors.primary + '20' : colors.background,
+                            }}
+                            onPress={() => setAssignmentForm((p) => ({ ...p, trip_id: tr.id }))}
+                          >
+                            <Text style={{ color: assignmentForm.trip_id === tr.id ? colors.primary : colors.textPrimary, fontSize: 12, fontWeight: '600' }}>
+                              {tr.route_name || `${tr.start_point} → ${tr.end_point}`}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </ScrollView>
+                  </View>
+                  <View style={styles.formGroup}>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Boarding Stop Name</Text>
+                    <TextInput
+                      style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary }]}
+                      placeholder="e.g. Koramangala BDA Complex"
+                      placeholderTextColor={colors.textSecondary}
+                      value={assignmentForm.stop_name}
+                      onChangeText={(t) => setAssignmentForm((p) => ({ ...p, stop_name: t }))}
+                    />
+                  </View>
+                  <TouchableOpacity style={[styles.submitButton, { backgroundColor: colors.primary }]} onPress={handleAssignStudent}>
+                    <Text style={styles.submitButtonText}>Assign Transport Pass</Text>
                   </TouchableOpacity>
                 </>
               ) : (
                 <>
                   <View style={styles.formGroup}>
-                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Driver *</Text>
-                    <TouchableOpacity style={[styles.formInput, { borderColor: colors.border }]}>
-                      <Text style={[styles.formInputText, { color: colors.textPrimary }]}>
-                        {tripForm.driver_id ?
-                          drivers.find(d => d.id === tripForm.driver_id)?.first_name + ' ' + drivers.find(d => d.id === tripForm.driver_id)?.last_name :
-                          'Select Driver'
-                        }
-                      </Text>
-                    </TouchableOpacity>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Select Driver *</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {drivers.map((d: any) => (
+                          <TouchableOpacity
+                            key={d.id}
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: tripForm.driver_id === d.id ? colors.primary : colors.border,
+                              backgroundColor: tripForm.driver_id === d.id ? colors.primary + '20' : colors.background,
+                            }}
+                            onPress={() => setTripForm((prev) => ({ ...prev, driver_id: d.id }))}
+                          >
+                            <Text style={{ color: tripForm.driver_id === d.id ? colors.primary : colors.textPrimary, fontSize: 12, fontWeight: '600' }}>
+                              {d.name || `${d.first_name || ''} ${d.last_name || ''}`.trim()}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </ScrollView>
                   </View>
 
                   <View style={styles.formGroup}>
-                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Vehicle *</Text>
-                    <TouchableOpacity style={[styles.formInput, { borderColor: colors.border }]}>
-                      <Text style={[styles.formInputText, { color: colors.textPrimary }]}>
-                        {tripForm.vehicle_id ?
-                          vehicles.find(v => v.id === tripForm.vehicle_id)?.name :
-                          'Select Vehicle'
-                        }
-                      </Text>
-                    </TouchableOpacity>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Select Vehicle *</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {vehicles.map((v: any) => (
+                          <TouchableOpacity
+                            key={v.id}
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: tripForm.vehicle_id === v.id ? colors.primary : colors.border,
+                              backgroundColor: tripForm.vehicle_id === v.id ? colors.primary + '20' : colors.background,
+                            }}
+                            onPress={() => setTripForm((prev) => ({ ...prev, vehicle_id: v.id }))}
+                          >
+                            <Text style={{ color: tripForm.vehicle_id === v.id ? colors.primary : colors.textPrimary, fontSize: 12, fontWeight: '600' }}>
+                              {v.name} ({v.seats} seats)
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </ScrollView>
                   </View>
 
                   <View style={styles.formGroup}>
@@ -712,13 +1015,24 @@ export default function TransportScreen() {
                   </View>
 
                   <View style={styles.formGroup}>
-                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Parking Location</Text>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Stops (comma separated)</Text>
                     <TextInput
                       style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary }]}
-                      placeholder="Enter parking location"
+                      placeholder="e.g. Gate 1, Central Park, School Gate"
                       placeholderTextColor={colors.textSecondary}
-                      value={tripForm.parking_location}
-                      onChangeText={(text) => setTripForm(prev => ({ ...prev, parking_location: text }))}
+                      value={tripForm.stops_text}
+                      onChangeText={(text) => setTripForm(prev => ({ ...prev, stops_text: text }))}
+                    />
+                  </View>
+
+                  <View style={styles.formGroup}>
+                    <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Departure Time</Text>
+                    <TextInput
+                      style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary }]}
+                      placeholder="07:30 AM"
+                      placeholderTextColor={colors.textSecondary}
+                      value={tripForm.departure_time}
+                      onChangeText={(text) => setTripForm(prev => ({ ...prev, departure_time: text }))}
                     />
                   </View>
 
@@ -726,7 +1040,7 @@ export default function TransportScreen() {
                     style={[styles.submitButton, { backgroundColor: colors.primary }]}
                     onPress={handleCreateTrip}
                   >
-                    <Text style={styles.submitButtonText}>Create Trip</Text>
+                    <Text style={styles.submitButtonText}>Create Route / Trip</Text>
                   </TouchableOpacity>
                 </>
               )}
@@ -757,14 +1071,14 @@ export default function TransportScreen() {
       {/* Tab Navigation */}
       <View style={[styles.tabContainer, { backgroundColor: colors.surface }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {['dashboard', 'vehicles', 'trips', 'drivers'].map((tab) => (
+          {(['dashboard', 'vehicles', 'trips', 'drivers', 'assignments'] as const).map((tab) => (
             <TouchableOpacity
               key={tab}
               style={[
                 styles.tab,
                 activeTab === tab && { backgroundColor: colors.primary }
               ]}
-              onPress={() => setActiveTab(tab as any)}
+              onPress={() => setActiveTab(tab)}
             >
               <Text style={[
                 styles.tabText,
@@ -776,6 +1090,50 @@ export default function TransportScreen() {
           ))}
         </ScrollView>
       </View>
+
+      {isAdminUser && (
+        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+          <TouchableOpacity
+            style={{ flex: 1, backgroundColor: colors.primary, paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+            onPress={() => {
+              setEditingVehicleId(null);
+              resetVehicleForm();
+              setModalType('vehicle');
+              setModalVisible(true);
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>+ Vehicle</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{ flex: 1, backgroundColor: '#3B82F6', paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+            onPress={() => {
+              resetTripForm();
+              setModalType('trip');
+              setModalVisible(true);
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>+ Route</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{ flex: 1, backgroundColor: '#8B5CF6', paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+            onPress={() => {
+              setModalType('driver');
+              setModalVisible(true);
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>+ Driver</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{ flex: 1, backgroundColor: '#10B981', paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+            onPress={() => {
+              setModalType('assignment');
+              setModalVisible(true);
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>+ Assign</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Content */}
       <View style={styles.content}>
@@ -792,6 +1150,7 @@ export default function TransportScreen() {
             {activeTab === 'vehicles' && renderVehicles()}
             {activeTab === 'trips' && renderTrips()}
             {activeTab === 'drivers' && renderDrivers()}
+            {activeTab === 'assignments' && renderAssignments()}
           </>
         )}
       </View>

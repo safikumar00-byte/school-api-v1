@@ -94,7 +94,7 @@ export default function EmployeePerformanceScreen() {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Self Assessment</Text>
           <TouchableOpacity
             style={[styles.assessmentButton, { backgroundColor: colors.primary }]}
-            onPress={() => router.push('/my-performance/self-assessment')}
+            onPress={() => router.push('/my-performance/task')}
           >
             <Text style={styles.assessmentButtonText}>Take Assessment</Text>
           </TouchableOpacity>

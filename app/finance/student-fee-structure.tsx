@@ -17,8 +17,10 @@ import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { EmptyState } from '@/components/EmptyState';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { Picker } from '@react-native-picker/picker';
-import { useFees, useFeeTypes, useStandards, useAcademicYears, useBranches } from '@/hooks/useApi';
+import { useFees, useFeeTypes, useStandards } from '@/hooks/useApi';
 import { apiService } from '@/api/apiService';
 
 interface FeeStructure {
@@ -64,8 +66,14 @@ export default function StudentFeeStructureScreen() {
   const [editingFeeType, setEditingFeeType] = useState<FeeType | null>(null);
   
   // Form states
-  const [selectedBranch, setSelectedBranch] = useState<number>(1);
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState<number>(1);
+  const {
+    selectedBranch,
+    selectedAcademicYear,
+    setSelectedBranch,
+    setSelectedAcademicYear,
+    branches,
+    academicYears,
+  } = useGlobalFilters();
   const [feeForm, setFeeForm] = useState({
     standard_id: '',
     fee_type_id: '',
@@ -105,8 +113,6 @@ export default function StudentFeeStructureScreen() {
   }), [selectedBranch, selectedAcademicYear]);
 
   const { data: standards } = useStandards(standardParams);
-  const { data: academicYears } = useAcademicYears();
-  const { data: branches } = useBranches({ is_active: true });
 
   // Filter fees based on search
   const filteredFees = useMemo(() => {
@@ -145,7 +151,7 @@ export default function StudentFeeStructureScreen() {
       setLoading(true);
       await apiService.createFee({
         ...feeForm,
-        academic_year_id: selectedAcademicYear.toString(),
+        academic_year_id: (selectedAcademicYear || 1).toString(),
       });
       showSuccessMessage('Fee structure created successfully');
       setFeeModalVisible(false);
@@ -172,7 +178,7 @@ export default function StudentFeeStructureScreen() {
       setLoading(true);
       await apiService.updateFee(editingFee.id, {
         ...feeForm,
-        academic_year_id: selectedAcademicYear.toString(),
+        academic_year_id: (selectedAcademicYear || 1).toString(),
       });
       showSuccessMessage('Fee structure updated successfully');
       setFeeModalVisible(false);
@@ -223,8 +229,8 @@ export default function StudentFeeStructureScreen() {
       setLoading(true);
       await apiService.createFeeType({
         ...feeTypeForm,
-        branch_id: selectedBranch.toString(),
-        academic_year_id: selectedAcademicYear.toString(),
+        branch_id: (selectedBranch || 1).toString(),
+        academic_year_id: (selectedAcademicYear || 1).toString(),
       });
       showSuccessMessage('Fee type created successfully');
       setFeeTypeModalVisible(false);
@@ -591,6 +597,8 @@ export default function StudentFeeStructureScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Fee Structure"
+        showBack={true}
+        fallbackUrl="/(tabs)/fee-structure"
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push("/(tabs)/notifications")}
         onSettingsPress={() => router.push("/(tabs)/settings")}
@@ -608,8 +616,8 @@ export default function StudentFeeStructureScreen() {
             <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>Branch:</Text>
             <View style={[styles.pickerContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
               <Picker
-                selectedValue={selectedBranch}
-                onValueChange={setSelectedBranch}
+                selectedValue={selectedBranch || 1}
+                onValueChange={(val) => val && setSelectedBranch(val)}
                 style={[styles.picker, { color: colors.textPrimary }]}
               >
                 {branches?.map((branch: any) => (
@@ -623,8 +631,8 @@ export default function StudentFeeStructureScreen() {
             <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>Academic Year:</Text>
             <View style={[styles.pickerContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
               <Picker
-                selectedValue={selectedAcademicYear}
-                onValueChange={setSelectedAcademicYear}
+                selectedValue={selectedAcademicYear || 1}
+                onValueChange={(val) => val && setSelectedAcademicYear(val)}
                 style={[styles.picker, { color: colors.textPrimary }]}
               >
                 {academicYears?.map((year: any) => (
@@ -729,21 +737,21 @@ export default function StudentFeeStructureScreen() {
               filteredFees.length > 0 ? (
                 filteredFees.map(renderFeeCard)
               ) : (
-                <View style={styles.emptyContainer}>
-                  <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                    No fee structures found
-                  </Text>
-                </View>
+                <EmptyState
+                  icon="💰"
+                  title="No Fee Structures Found"
+                  description="No fee structures match the current branch and academic year."
+                />
               )
             ) : (
               filteredFeeTypes.length > 0 ? (
                 filteredFeeTypes.map(renderFeeTypeCard)
               ) : (
-                <View style={styles.emptyContainer}>
-                  <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                    No fee types found
-                  </Text>
-                </View>
+                <EmptyState
+                  icon="🏷️"
+                  title="No Fee Types Found"
+                  description="No fee types registered for this branch."
+                />
               )
             )}
           </View>

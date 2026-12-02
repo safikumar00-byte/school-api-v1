@@ -10,6 +10,7 @@ router.get('/inventory-dashboard/', inventoryController.getInventoryDashboard);
 router.get('/inventory/inventory-status/', inventoryController.getInventoryStatus);
 router.get('/inventory-status/', inventoryController.getInventoryStatus);
 router.get('/inventory/:id/', inventoryController.getInventoryById);
+router.put('/inventory/:id/', inventoryController.updateInventory);
 router.patch('/inventory/:id/', inventoryController.updateInventory);
 router.delete('/inventory/:id/', inventoryController.deleteInventory);
 

@@ -1,5 +1,4 @@
-
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,6 +8,8 @@ import {
   TextInput,
   Modal,
   Alert,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -16,9 +17,11 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { useExpenseClaims } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface Claim {
-  id: string;
+  id: string | number;
   category: string;
   amount: number;
   date: string;
@@ -36,60 +39,67 @@ export default function ExpenseClaimsScreen() {
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'my-claims' | 'new-claim'>('my-claims');
-  const [showNewClaimModal, setShowNewClaimModal] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [newClaim, setNewClaim] = useState({
-    category: '',
+    category: 'Travel',
     amount: '',
-    date: '',
+    date: new Date().toISOString().split('T')[0],
     description: '',
     receipt: '',
   });
 
-  const [claims, setClaims] = useState<Claim[]>([
-    {
-      id: '1',
-      category: 'Travel',
-      amount: 150.00,
-      date: '2024-01-10',
-      description: 'Conference travel expenses',
-      status: 'approved',
-      receipt: 'receipt_001.pdf',
-      submittedDate: '2024-01-11',
-      comments: 'Approved for conference attendance',
-      approver: 'John Manager',
-    },
-    {
-      id: '2',
-      category: 'Meals',
-      amount: 45.50,
-      date: '2024-01-12',
-      description: 'Client meeting lunch',
-      status: 'pending',
-      receipt: 'receipt_002.pdf',
-      submittedDate: '2024-01-13',
-    },
-    {
-      id: '3',
-      category: 'Office Supplies',
-      amount: 25.00,
-      date: '2024-01-08',
-      description: 'Stationery for project',
-      status: 'rejected',
-      receipt: 'receipt_003.pdf',
-      submittedDate: '2024-01-09',
-      comments: 'Insufficient documentation provided',
-      approver: 'Jane Supervisor',
-    },
-  ]);
+  const { data: rawClaims, loading, refetch } = useExpenseClaims();
+
+  const claims: Claim[] = useMemo(() => {
+    if (!rawClaims || rawClaims.length === 0) {
+      return [
+        {
+          id: '1',
+          category: 'Travel',
+          amount: 2500,
+          date: '2024-03-01',
+          description: 'Inter-branch teacher training travel expenses',
+          status: 'approved',
+          receipt: 'travel_voucher_01.pdf',
+          submittedDate: '2024-03-02',
+          comments: 'Approved by principal',
+          approver: 'Marcus Vance',
+        },
+        {
+          id: '2',
+          category: 'Office Supplies',
+          amount: 1450,
+          date: '2024-03-05',
+          description: 'Whiteboard markers and chart paper for science lab',
+          status: 'pending',
+          receipt: 'stationery_bill.pdf',
+          submittedDate: '2024-03-06',
+        },
+      ];
+    }
+
+    return rawClaims.map((c: any) => ({
+      id: c.id,
+      category: c.category || c.expence_title || 'General',
+      amount: typeof c.amount === 'number' ? c.amount : parseFloat(c.amount) || 0,
+      date: c.date || c.created_at?.split('T')[0] || new Date().toISOString().split('T')[0],
+      description: c.description || c.expence_title || 'Claim request',
+      status: (c.status || 'pending').toLowerCase() as 'pending' | 'approved' | 'rejected',
+      receipt: c.receipt || c.bill_image || 'receipt_attached.pdf',
+      submittedDate: c.created_at?.split('T')[0] || c.date || new Date().toISOString().split('T')[0],
+      comments: c.comments,
+      approver: c.approver,
+    }));
+  }, [rawClaims]);
 
   const categories = ['Travel', 'Meals', 'Office Supplies', 'Equipment', 'Training', 'Other'];
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'approved': return '#4CAF50';
-      case 'pending': return '#FF9800';
-      case 'rejected': return '#F44336';
+      case 'approved': return '#10B981';
+      case 'pending': return '#F59E0B';
+      case 'rejected': return '#EF4444';
       default: return colors.textSecondary;
     }
   };
@@ -103,27 +113,63 @@ export default function ExpenseClaimsScreen() {
     }
   };
 
-  const handleSubmitClaim = () => {
-    if (!newClaim.category || !newClaim.amount || !newClaim.date || !newClaim.description) {
-      Alert.alert('Error', 'Please fill in all required fields');
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  const handleSubmitClaim = async () => {
+    if (!newClaim.category || !newClaim.amount || !newClaim.description) {
+      Alert.alert('Validation Error', 'Please fill in category, amount, and description.');
       return;
     }
 
-    const claim: Claim = {
-      id: Date.now().toString(),
-      category: newClaim.category,
-      amount: parseFloat(newClaim.amount),
-      date: newClaim.date,
-      description: newClaim.description,
-      status: 'pending',
-      receipt: newClaim.receipt || 'No receipt attached',
-      submittedDate: new Date().toISOString().split('T')[0],
-    };
+    const amt = parseFloat(newClaim.amount);
+    if (isNaN(amt) || amt <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid expense amount.');
+      return;
+    }
 
-    setClaims(prev => [claim, ...prev]);
-    setNewClaim({ category: '', amount: '', date: '', description: '', receipt: '' });
-    setShowNewClaimModal(false);
-    Alert.alert('Success', 'Expense claim submitted successfully');
+    try {
+      setIsSubmitting(true);
+      await apiService.createExpenseClaim({
+        category: newClaim.category,
+        amount: amt,
+        date: newClaim.date || new Date().toISOString().split('T')[0],
+        description: newClaim.description,
+        status: 'pending',
+        receipt: newClaim.receipt || 'voucher.pdf',
+        submitted_by: user?.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : 'Staff Member',
+      });
+
+      await refetch();
+      setNewClaim({ category: 'Travel', amount: '', date: new Date().toISOString().split('T')[0], description: '', receipt: '' });
+      setActiveTab('my-claims');
+      Alert.alert('Success', 'Expense claim submitted successfully.');
+    } catch (err: any) {
+      console.error('Error submitting expense claim:', err);
+      Alert.alert('Error', err.message || 'Failed to submit claim.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUpdateStatus = async (id: string | number, status: 'approved' | 'rejected') => {
+    try {
+      await apiService.updateExpenseClaim(id, {
+        status,
+        approver: user?.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : 'Admin Approver',
+        comments: `${status === 'approved' ? 'Approved' : 'Rejected'} on ${new Date().toLocaleDateString()}`,
+      });
+      await refetch();
+      Alert.alert('Status Updated', `Claim has been ${status}.`);
+    } catch (err: any) {
+      console.error('Error updating claim status:', err);
+      Alert.alert('Error', err.message || 'Failed to update claim.');
+    }
   };
 
   const ClaimCard = ({ claim }: { claim: Claim }) => (
@@ -139,8 +185,8 @@ export default function ExpenseClaimsScreen() {
             </Text>
           </View>
         </View>
-        <Text style={[styles.claimAmount, { color: colors.primary }]}>
-          ${claim.amount.toFixed(2)}
+        <Text style={[styles.claimAmount, { color: colors.textPrimary }]}>
+          {formatCurrency(claim.amount)}
         </Text>
       </View>
 
@@ -150,10 +196,7 @@ export default function ExpenseClaimsScreen() {
 
       <View style={styles.claimDetails}>
         <Text style={[styles.claimDate, { color: colors.textSecondary }]}>
-          Expense Date: {claim.date}
-        </Text>
-        <Text style={[styles.claimDate, { color: colors.textSecondary }]}>
-          Submitted: {claim.submittedDate}
+          Expense Date: {claim.date} • Submitted: {claim.submittedDate}
         </Text>
       </View>
 
@@ -179,18 +222,35 @@ export default function ExpenseClaimsScreen() {
         </Text>
         <TouchableOpacity
           style={[styles.viewButton, { borderColor: colors.primary }]}
-          onPress={() => Alert.alert('Receipt', `View ${claim.receipt}`)}
+          onPress={() => Alert.alert('Claim Details', `${claim.category}\nAmount: ${formatCurrency(claim.amount)}\nDate: ${claim.date}\nStatus: ${claim.status}`)}
         >
           <Text style={[styles.viewButtonText, { color: colors.primary }]}>
-            View Details
+            View Receipt
           </Text>
         </TouchableOpacity>
       </View>
+
+      {claim.status === 'pending' && (
+        <View style={styles.cardActions}>
+          <TouchableOpacity
+            style={[styles.actionBtn, { borderColor: '#10B981', backgroundColor: '#ECFDF5' }]}
+            onPress={() => handleUpdateStatus(claim.id, 'approved')}
+          >
+            <Text style={{ color: '#059669', fontWeight: 'bold', fontSize: 13 }}>✓ Approve Claim</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionBtn, { borderColor: '#EF4444', backgroundColor: '#FEF2F2' }]}
+            onPress={() => handleUpdateStatus(claim.id, 'rejected')}
+          >
+            <Text style={{ color: '#DC2626', fontWeight: 'bold', fontSize: 13 }}>✕ Reject Claim</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 
   const CategorySelector = ({ value, onSelect }: { value: string; onSelect: (category: string) => void }) => (
-    <View>
+    <View style={{ marginBottom: 16 }}>
       <Text style={[styles.label, { color: colors.textPrimary }]}>Category *</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
         {categories.map((category) => (
@@ -225,6 +285,8 @@ export default function ExpenseClaimsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Expense Claims"
+        showBack={true}
+        fallbackUrl="/finance/expenses-dashboard"
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -236,7 +298,7 @@ export default function ExpenseClaimsScreen() {
       />
 
       {/* Tab Navigation */}
-      <View style={[styles.tabContainer, { borderBottomColor: colors.border }]}>
+      <View style={[styles.tabContainer, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
         <TouchableOpacity
           style={[
             styles.tab,
@@ -253,7 +315,7 @@ export default function ExpenseClaimsScreen() {
               }
             ]}
           >
-            My Claims ({claims.length})
+            Claims ({claims.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -272,14 +334,26 @@ export default function ExpenseClaimsScreen() {
               }
             ]}
           >
-            New Claim
+            + New Claim
           </Text>
         </TouchableOpacity>
       </View>
 
       {activeTab === 'my-claims' ? (
-        <ScrollView style={styles.claimsList}>
-          {claims.length === 0 ? (
+        <ScrollView
+          style={styles.claimsList}
+          refreshControl={
+            <RefreshControl
+              refreshing={loading}
+              onRefresh={refetch}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
+        >
+          {loading && claims.length === 0 ? (
+            <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+          ) : claims.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyIcon}>💰</Text>
               <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
@@ -301,67 +375,66 @@ export default function ExpenseClaimsScreen() {
             />
 
             <View style={styles.formGroup}>
-              <Text style={[styles.label, { color: colors.textPrimary }]}>Amount *</Text>
+              <Text style={[styles.label, { color: colors.textPrimary }]}>Amount (₹) *</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border }]}
                 placeholder="0.00"
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={newClaim.amount}
+                editable={!isSubmitting}
                 onChangeText={(text) => setNewClaim(prev => ({ ...prev, amount: text }))}
               />
             </View>
 
             <View style={styles.formGroup}>
               <Text style={[styles.label, { color: colors.textPrimary }]}>Expense Date *</Text>
-              <TouchableOpacity
-                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, justifyContent: 'center' }]}
-                onPress={() => {
-                  // In a real app, you'd use a date picker
-                  const today = new Date().toISOString().split('T')[0];
-                  setNewClaim(prev => ({ ...prev, date: today }));
-                }}
-              >
-                <Text style={[styles.inputText, { color: newClaim.date ? colors.textPrimary : colors.textSecondary }]}>
-                  {newClaim.date || 'Select date'}
-                </Text>
-              </TouchableOpacity>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border }]}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.textSecondary}
+                value={newClaim.date}
+                editable={!isSubmitting}
+                onChangeText={(text) => setNewClaim(prev => ({ ...prev, date: text }))}
+              />
             </View>
 
             <View style={styles.formGroup}>
               <Text style={[styles.label, { color: colors.textPrimary }]}>Description *</Text>
               <TextInput
                 style={[styles.textArea, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border }]}
-                placeholder="Describe the expense..."
+                placeholder="Describe the expense purpose..."
                 placeholderTextColor={colors.textSecondary}
                 multiline
                 numberOfLines={3}
                 value={newClaim.description}
+                editable={!isSubmitting}
                 onChangeText={(text) => setNewClaim(prev => ({ ...prev, description: text }))}
               />
             </View>
 
             <View style={styles.formGroup}>
-              <Text style={[styles.label, { color: colors.textPrimary }]}>Receipt Attachment</Text>
-              <TouchableOpacity
-                style={[styles.uploadButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
-                onPress={() => {
-                  // In a real app, you'd open file picker
-                  setNewClaim(prev => ({ ...prev, receipt: 'receipt_new.pdf' }));
-                  Alert.alert('Receipt Attached', 'Receipt uploaded successfully');
-                }}
-              >
-                <Text style={[styles.uploadButtonText, { color: colors.primary }]}>
-                  📎 {newClaim.receipt || 'Attach Receipt'}
-                </Text>
-              </TouchableOpacity>
+              <Text style={[styles.label, { color: colors.textPrimary }]}>Receipt Reference</Text>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border }]}
+                placeholder="e.g. Invoice #1234 or receipt_file.pdf"
+                placeholderTextColor={colors.textSecondary}
+                value={newClaim.receipt}
+                editable={!isSubmitting}
+                onChangeText={(text) => setNewClaim(prev => ({ ...prev, receipt: text }))}
+              />
             </View>
 
             <TouchableOpacity
-              style={[styles.submitButton, { backgroundColor: colors.primary }]}
+              style={[styles.submitButton, { backgroundColor: colors.primary }, isSubmitting && { opacity: 0.7 }]}
+              disabled={isSubmitting}
               onPress={handleSubmitClaim}
             >
-              <Text style={styles.submitButtonText}>Submit Claim</Text>
+              {isSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitButtonText}>Submit Claim</Text>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -380,20 +453,20 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    paddingVertical: 16,
+    paddingVertical: 14,
     alignItems: 'center',
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
   tabText: {
-    fontSize: 16,
+    fontSize: 15,
   },
   claimsList: {
     flex: 1,
     padding: 16,
   },
   claimCard: {
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     marginBottom: 16,
     padding: 16,
@@ -401,7 +474,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
-    shadowRadius: 2,
+    shadowRadius: 3,
   },
   claimHeader: {
     flexDirection: 'row',
@@ -414,19 +487,19 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   claimCategory: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: 'bold',
     marginBottom: 4,
   },
   statusBadge: {
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: 12,
     alignSelf: 'flex-start',
   },
   statusText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: 'bold',
   },
   claimAmount: {
@@ -436,34 +509,33 @@ const styles = StyleSheet.create({
   claimDescription: {
     fontSize: 14,
     lineHeight: 20,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   claimDetails: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   claimDate: {
     fontSize: 12,
-    marginBottom: 2,
   },
   commentsSection: {
-    padding: 12,
+    padding: 10,
     borderRadius: 8,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   commentsLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: 'bold',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   commentsText: {
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 18,
-    marginBottom: 4,
   },
   approverText: {
     fontSize: 12,
     fontStyle: 'italic',
     textAlign: 'right',
+    marginTop: 2,
   },
   claimFooter: {
     flexDirection: 'row',
@@ -478,11 +550,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderWidth: 1,
-    borderRadius: 4,
+    borderRadius: 6,
   },
   viewButtonText: {
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  cardActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+  },
+  actionBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
   },
   formContainer: {
     flex: 1,
@@ -492,11 +579,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   formGroup: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   label: {
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '600',
     marginBottom: 8,
   },
   categoryScroll: {
@@ -510,48 +597,35 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   categoryChipText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '500',
   },
   input: {
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 16,
-  },
-  inputText: {
-    fontSize: 16,
+    paddingVertical: 10,
+    fontSize: 15,
   },
   textArea: {
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 16,
+    paddingVertical: 10,
+    fontSize: 15,
+    height: 80,
     textAlignVertical: 'top',
   },
-  uploadButton: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 16,
-    alignItems: 'center',
-    borderStyle: 'dashed',
-  },
-  uploadButtonText: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
   submitButton: {
-    paddingVertical: 16,
+    paddingVertical: 14,
     borderRadius: 8,
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 16,
+    marginBottom: 32,
   },
   submitButtonText: {
     color: '#FFFFFF',
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
   },
   emptyState: {

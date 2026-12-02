@@ -1,0 +1,749 @@
+[
+  {
+    "file": "(tabs)/analytics.tsx",
+    "route": "/(tabs)/analytics",
+    "screen": "AnalyticsScreen",
+    "hooksCount": 1,
+    "hooks": "useWindowDimensions",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/classes.tsx",
+    "route": "/(tabs)/classes",
+    "screen": "ClassesScreen",
+    "hooksCount": 3,
+    "hooks": "useAcademicClasses, useApi, useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/department.tsx",
+    "route": "/(tabs)/department",
+    "screen": "DepartmentScreen",
+    "hooksCount": 4,
+    "hooks": "useDepartments, useBranches, useAcademicYears, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/events.tsx",
+    "route": "/(tabs)/events",
+    "screen": "EventsScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useEvents, useAnnouncements, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/explore.tsx",
+    "route": "/(tabs)/explore",
+    "screen": "ExploreScreen",
+    "hooksCount": 2,
+    "hooks": "useExplore, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/fee-structure.tsx",
+    "route": "/(tabs)/fee-structure",
+    "screen": "FeeStructureTab",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/foodcourt.tsx",
+    "route": "/(tabs)/foodcourt",
+    "screen": "FoodCourtScreen",
+    "hooksCount": 3,
+    "hooks": "useFoodCourtMenu, useFoodCourtOrders, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/index.tsx",
+    "route": "/(tabs)",
+    "screen": "DashboardScreen",
+    "hooksCount": 11,
+    "hooks": "useWindowDimensions, useGlobalFilters, useEvents, useAnnouncements",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/notifications.tsx",
+    "route": "/(tabs)/notifications",
+    "screen": "NotificationsScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useNotifications, useNotificationTypes, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/settings.tsx",
+    "route": "/(tabs)/settings",
+    "screen": "SettingsScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "(tabs)/wallet.tsx",
+    "route": "/(tabs)/wallet",
+    "screen": "WalletScreen",
+    "hooksCount": 3,
+    "hooks": "useWalletBalance, useWalletTransactions, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "+not-found.tsx",
+    "route": "/+not-found",
+    "screen": "NotFoundScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/class-timetable.tsx",
+    "route": "/academics/class-timetable",
+    "screen": "ClassTimetableScreen",
+    "hooksCount": 1,
+    "hooks": "useLocalSearchParams",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/classroom.tsx",
+    "route": "/academics/classroom",
+    "screen": "ClassroomScreen",
+    "hooksCount": 3,
+    "hooks": "useClassrooms, useApi, useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/online-class.tsx",
+    "route": "/academics/online-class",
+    "screen": "OnlineClassScreen",
+    "hooksCount": 3,
+    "hooks": "useOnlineClasses, useApi, useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/staff-timetable.tsx",
+    "route": "/academics/staff-timetable",
+    "screen": "TimetableScreen",
+    "hooksCount": 6,
+    "hooks": "useTeacherTimetable, useStandards, useSections, usePeriods",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/student-attendance.tsx",
+    "route": "/academics/student-attendance",
+    "screen": "StudentAttendanceScreen",
+    "hooksCount": 2,
+    "hooks": "useLocalSearchParams, useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/student-marks.tsx",
+    "route": "/academics/student-marks",
+    "screen": "StudentMarksScreen",
+    "hooksCount": 5,
+    "hooks": "useStudentExamMarks, useExamTypes, useSubjects, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/student-performance.tsx",
+    "route": "/academics/student-performance",
+    "screen": "StudentPerformanceScreen",
+    "hooksCount": 3,
+    "hooks": "useStudentPerformance, useApi, useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "academics/teacher-performance.tsx",
+    "route": "/academics/teacher-performance",
+    "screen": "TeacherPerformanceScreen",
+    "hooksCount": 3,
+    "hooks": "useTeacherPerformance, useApi, useGlobalFilters",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "attendance-dashboard.tsx",
+    "route": "/attendance-dashboard",
+    "screen": "AttendanceDashboardScreen",
+    "hooksCount": 1,
+    "hooks": "useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "auth/login.tsx",
+    "route": "/auth/login",
+    "screen": "LoginScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "auth/organisation-email.tsx",
+    "route": "/auth/organisation-email",
+    "screen": "OrganisationEmailScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "auth/redirector.tsx",
+    "route": "/auth/redirector",
+    "screen": "AuthRedirectorScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "chat.tsx",
+    "route": "/chat",
+    "screen": "ChatScreen",
+    "hooksCount": 1,
+    "hooks": "useWindowDimensions",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "exams/create-question.tsx",
+    "route": "/exams/create-question",
+    "screen": "CreateQuestionScreen",
+    "hooksCount": 3,
+    "hooks": "useQuestions, useApi, useGlobalFilters",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "exams/schedule-exam.tsx",
+    "route": "/exams/schedule-exam",
+    "screen": "ScheduleExamScreen",
+    "hooksCount": 3,
+    "hooks": "useExams, useApi, useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "exams/student-exam-timetable.tsx",
+    "route": "/exams/student-exam-timetable",
+    "screen": "StudentExamTimetableScreen",
+    "hooksCount": 6,
+    "hooks": "useExams, useExamTypes, useStandards, useSections",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "exams/student-marks-analytics.tsx",
+    "route": "/exams/student-marks-analytics",
+    "screen": "StudentMarksAnalyticsScreen",
+    "hooksCount": 6,
+    "hooks": "useGlobalFilters, useStudentMarksAnalytics, useSubjects, useClasses",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "exams/student-marks-table.tsx",
+    "route": "/exams/student-marks-table",
+    "screen": "StudentMarksTableScreen",
+    "hooksCount": 8,
+    "hooks": "useGlobalFilters, useStandards, useSections, useExamTypes",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "expense-claims.tsx",
+    "route": "/expense-claims",
+    "screen": "ExpenseClaimsScreen",
+    "hooksCount": 2,
+    "hooks": "useExpenseClaims, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "file-management.tsx",
+    "route": "/file-management",
+    "screen": "FileManagementScreen",
+    "hooksCount": 2,
+    "hooks": "useDocuments, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/expenses-dashboard.tsx",
+    "route": "/finance/expenses-dashboard",
+    "screen": "ExpensesDashboardScreen",
+    "hooksCount": 7,
+    "hooks": "useWindowDimensions, useGlobalFilters, useExpenditureSummary, useBranches",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/income-dashboard.tsx",
+    "route": "/finance/income-dashboard",
+    "screen": "IncomeDashboardScreen",
+    "hooksCount": 7,
+    "hooks": "useWindowDimensions, useGlobalFilters, useFeeDashboardAnalytics, useExpenditureSummary",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/money-request.tsx",
+    "route": "/finance/money-request",
+    "screen": "MoneyRequestScreen",
+    "hooksCount": 2,
+    "hooks": "useMoneyRequests, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/salary-templates.tsx",
+    "route": "/finance/salary-templates",
+    "screen": "SalaryTemplatesScreen",
+    "hooksCount": 7,
+    "hooks": "useSalaryTemplatesGrouped, useSalaryCategories, useAllUsersExceptStudents, useBranches",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/school-expenditure.tsx",
+    "route": "/finance/school-expenditure",
+    "screen": "SchoolExpenditureScreen",
+    "hooksCount": 4,
+    "hooks": "useExpenditure, useBranches, useAcademicYears, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/staff-payroll.tsx",
+    "route": "/finance/staff-payroll",
+    "screen": "StaffPayrollScreen",
+    "hooksCount": 2,
+    "hooks": "usePayrollRecords, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/student-fee-analytics.tsx",
+    "route": "/finance/student-fee-analytics",
+    "screen": "StudentFeeAnalyticsScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useFeeDashboardAnalytics, useStandards, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/student-fee-details.tsx",
+    "route": "/finance/student-fee-details",
+    "screen": "StudentFeeDetailsScreen",
+    "hooksCount": 5,
+    "hooks": "useLocalSearchParams, useFeeSummary, useFeePayments, useTotalFeeSummary",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/student-fee-list.tsx",
+    "route": "/finance/student-fee-list",
+    "screen": "StudentFeeListScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useTotalFeeSummary, useStandards, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/student-fee-structure.tsx",
+    "route": "/finance/student-fee-structure",
+    "screen": "StudentFeeStructureScreen",
+    "hooksCount": 5,
+    "hooks": "useGlobalFilters, useFees, useFeeTypes, useStandards",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "finance/student-fee.tsx",
+    "route": "/finance/student-fee",
+    "screen": "StudentFeeScreen",
+    "hooksCount": 5,
+    "hooks": "useGlobalFilters, useFeeSummary, useStandards, useSections",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "home.tsx",
+    "route": "/home",
+    "screen": "HomeScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/add-visitor.tsx",
+    "route": "/hostel/add-visitor",
+    "screen": "AddVisitorScreen",
+    "hooksCount": 3,
+    "hooks": "useGlobalFilters, useHostelStudents, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/booking-list.tsx",
+    "route": "/hostel/booking-list",
+    "screen": "BookingListScreen",
+    "hooksCount": 3,
+    "hooks": "useGlobalFilters, useHostelBeds, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/hostel-analytics.tsx",
+    "route": "/hostel/hostel-analytics",
+    "screen": "HostelAnalyticsScreen",
+    "hooksCount": 5,
+    "hooks": "useGlobalFilters, useRooms, useHostelStudents, useHostelVisitors",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/hostel-canteen.tsx",
+    "route": "/hostel/hostel-canteen",
+    "screen": "HostelCanteenScreen",
+    "hooksCount": 3,
+    "hooks": "useGlobalFilters, useHostelMealPlans, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/hostel-inventory.tsx",
+    "route": "/hostel/hostel-inventory",
+    "screen": "HostelInventoryScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useHostelProducts, useInventoryTypes, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/hostel-rooms.tsx",
+    "route": "/hostel/hostel-rooms",
+    "screen": "HostelRoomsScreen",
+    "hooksCount": 5,
+    "hooks": "useGlobalFilters, useRooms, useHostelBeds, useInventoryTypes",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/hostel-students.tsx",
+    "route": "/hostel/hostel-students",
+    "screen": "HostelStudentsScreen",
+    "hooksCount": 5,
+    "hooks": "useGlobalFilters, useHostelStudents, useRooms, useStandards",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/hostel-visitors.tsx",
+    "route": "/hostel/hostel-visitors",
+    "screen": "HostelVisitorsScreen",
+    "hooksCount": 3,
+    "hooks": "useGlobalFilters, useHostelVisitors, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/room-list.tsx",
+    "route": "/hostel/room-list",
+    "screen": "RoomListScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useRooms, useHostelBeds, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "hostel/visitor-list.tsx",
+    "route": "/hostel/visitor-list",
+    "screen": "VisitorListScreen",
+    "hooksCount": 3,
+    "hooks": "useGlobalFilters, useHostelVisitors, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "index.tsx",
+    "route": "/",
+    "screen": "AppEntry",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "inventory/stationery-fee.tsx",
+    "route": "/inventory/stationery-fee",
+    "screen": "StationeryFeeScreen",
+    "hooksCount": 5,
+    "hooks": "useGlobalFilters, useStationaryFee, useStandards, useSections",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "inventory/stationery.tsx",
+    "route": "/inventory/stationery",
+    "screen": "StationeryScreen",
+    "hooksCount": 6,
+    "hooks": "useGlobalFilters, useStationaryTypes, useStationary, useInventoryTracking",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "inventory-dashboard.tsx",
+    "route": "/inventory-dashboard",
+    "screen": "InventoryDashboardScreen",
+    "hooksCount": 6,
+    "hooks": "useInventoryDashboard, useInventoryList, useInventoryTypes, useBranches",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "inventory-management.tsx",
+    "route": "/inventory-management",
+    "screen": "InventoryManagementScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useInventory, useInventoryTypes, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "inventory.tsx",
+    "route": "/inventory",
+    "screen": "InventoryScreen",
+    "hooksCount": 7,
+    "hooks": "useGlobalFilters, useInventoryList, useInventoryTypes, useRooms",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "invoice.tsx",
+    "route": "/invoice",
+    "screen": "InvoiceScreen",
+    "hooksCount": 2,
+    "hooks": "useInvoices, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "leave/holiday-calendar.tsx",
+    "route": "/leave/holiday-calendar",
+    "screen": "HolidayCalendarScreen",
+    "hooksCount": 3,
+    "hooks": "useGlobalFilters, useHolidays, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "leave/leave-quota.tsx",
+    "route": "/leave/leave-quota",
+    "screen": "LeaveQuotaScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useLeaveQuota, useAllUsersExceptStudents, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "leave/leave-requests.tsx",
+    "route": "/leave/leave-requests",
+    "screen": "LeaveRequestsScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useLeaveRequests, useAllUsersExceptStudents, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "library/ecourse.tsx",
+    "route": "/library/ecourse",
+    "screen": "ECourseScreen",
+    "hooksCount": 2,
+    "hooks": "useECourses, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "library/resources.tsx",
+    "route": "/library/resources",
+    "screen": "LibraryResourcesScreen",
+    "hooksCount": 2,
+    "hooks": "useLibraryResources, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "locations.tsx",
+    "route": "/locations",
+    "screen": "LocationsScreen",
+    "hooksCount": 2,
+    "hooks": "useBranches, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "my-performance/employee.tsx",
+    "route": "/my-performance/employee",
+    "screen": "EmployeePerformanceScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "my-performance/task.tsx",
+    "route": "/my-performance/task",
+    "screen": "TaskPerformanceScreen",
+    "hooksCount": 3,
+    "hooks": "useGlobalFilters, useTasks, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "my-requests.tsx",
+    "route": "/my-requests",
+    "screen": "MyRequestsScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "my-rewards.tsx",
+    "route": "/my-rewards",
+    "screen": "MyRewardsScreen",
+    "hooksCount": 2,
+    "hooks": "useRewards, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "my-tasks.tsx",
+    "route": "/my-tasks",
+    "screen": "MyTasksScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useTasks, useTaskSubmissions, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "onboarding/index.tsx",
+    "route": "/onboarding",
+    "screen": "OnboardingScreen",
+    "hooksCount": 2,
+    "hooks": "useWindowDimensions, useNativeDriver",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "splash.tsx",
+    "route": "/splash",
+    "screen": "SplashScreen",
+    "hooksCount": 1,
+    "hooks": "useNativeDriver",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "sports.tsx",
+    "route": "/sports",
+    "screen": "SportsScreen",
+    "hooksCount": 2,
+    "hooks": "useSportsData, useApi",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "support.tsx",
+    "route": "/support",
+    "screen": "SupportScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "tasks/add-edit-task.tsx",
+    "route": "/tasks/add-edit-task",
+    "screen": "AddEditTaskScreen",
+    "hooksCount": 8,
+    "hooks": "useGlobalFilters, useLocalSearchParams, useDepartments, useStandards",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "tasks/task-list.tsx",
+    "route": "/tasks/task-list",
+    "screen": "TaskListScreen",
+    "hooksCount": 4,
+    "hooks": "useGlobalFilters, useTasks, useAllUsersExceptStudents, useApi",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "tasks/task-submissions.tsx",
+    "route": "/tasks/task-submissions",
+    "screen": "TaskSubmissionsScreen",
+    "hooksCount": 5,
+    "hooks": "useGlobalFilters, useTaskSubmissions, useAllUsersExceptStudents, useTasks",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "timesheet.tsx",
+    "route": "/timesheet",
+    "screen": "TimesheetScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  },
+  {
+    "file": "transport.tsx",
+    "route": "/transport",
+    "screen": "TransportScreen",
+    "hooksCount": 4,
+    "hooks": "useBranches, useAcademicYears, useApi, useGlobalFilters",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "users.tsx",
+    "route": "/users",
+    "screen": "UsersScreen",
+    "hooksCount": 6,
+    "hooks": "useUsers, useBranches, useGroups, useAcademicYears",
+    "roleCheck": "Role-Aware",
+    "status": "Pass"
+  },
+  {
+    "file": "weather.tsx",
+    "route": "/weather",
+    "screen": "WeatherScreen",
+    "hooksCount": 0,
+    "hooks": "UI-Only",
+    "roleCheck": "Universal",
+    "status": "Pass"
+  }
+]

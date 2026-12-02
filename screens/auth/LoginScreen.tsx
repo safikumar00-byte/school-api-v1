@@ -11,22 +11,59 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { Image } from 'react-native';
+import {
+  MOCK_PERSONAS,
+  MockPersonaConfig,
+  switchMockPersona,
+  resolveMockBackendUrl,
+} from '@/contexts/mockPreviewBootstrap';
+import { RoleRouteExplorer } from '@/components/RoleRouteExplorer';
 
 
 export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [selectedPersonaLoading, setSelectedPersonaLoading] = useState<string | null>(null);
+  const [routeExplorerPersona, setRouteExplorerPersona] = useState<MockPersonaConfig | null>(null);
+  const [demoExpanded, setDemoExpanded] = useState(true);
   const router = useRouter();
   const { login } = useAuth();
+  const { colors } = useTheme();
   const [errors, setErrors] = useState({});
   // const navigation = useNavigation();
+
+  const handleSelectDemoPersona = async (persona: MockPersonaConfig) => {
+    if (selectedPersonaLoading) return;
+    setSelectedPersonaLoading(persona.id);
+    try {
+      await switchMockPersona(persona.id);
+      const targetBaseUrl = resolveMockBackendUrl();
+      const storedUserData = await AsyncStorage.getItem('user_data');
+      if (storedUserData) {
+        await login(persona.token, JSON.parse(storedUserData), targetBaseUrl);
+      }
+      const destination = persona.defaultLandingRoute || '/';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.location.href = destination;
+      } else {
+        router.replace(destination as any);
+      }
+    } catch (err) {
+      console.error('Failed to select demo persona:', err);
+      Alert.alert('Demo Login Failed', 'Could not initialize demo persona session.');
+    } finally {
+      setSelectedPersonaLoading(null);
+    }
+  };
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
@@ -39,8 +76,14 @@ export function LoginScreen() {
 
     try {
       // Step 1: Validate email to get subdomain URL
+      const isMock = __DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === 'true';
+      const mockApiUrl = process.env.EXPO_PUBLIC_MOCK_API_URL || 'http://localhost:8000';
+      const validateTarget = isMock
+        ? `${mockApiUrl}/api/organisations/validate-email/`
+        : `https://default.dev.sms.visionariesai.com/api/organisations/validate-email/`;
+
       const validateResponse = await fetch(
-        `https://default.dev.sms.visionariesai.com/api/organisations/validate-email/`,
+        validateTarget,
         {
           method: 'POST',
           headers: {
@@ -55,7 +98,7 @@ export function LoginScreen() {
       }
 
       const validateData = await validateResponse.json();
-      const baseUrl = `https://${validateData.url}`;
+      const baseUrl = isMock ? mockApiUrl : `https://${validateData.url}`;
 
       // Step 2: Store base URL
       await AsyncStorage.setItem('base_url', baseUrl);
@@ -106,7 +149,7 @@ export function LoginScreen() {
             ? error.message
             : 'Login failed. Please try again.',
       });
-      Alert.alert('Login Failed', error.message || 'Something went wrong.');
+      Alert.alert('Login Failed', (error as any)?.message || 'Something went wrong.');
     } finally {
       setLoading(false);
     }
@@ -114,7 +157,7 @@ export function LoginScreen() {
 
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -128,9 +171,9 @@ export function LoginScreen() {
                 style={styles.logoImg}
               />
               {/* <Text style={styles.logo}>📚</Text> */}
-              <Text style={styles.title}>VisionariesAI</Text>
-              <Text style={styles.subtitle}>School System</Text>
-              <Text style={styles.description}>
+              <Text style={[styles.title, { color: colors.primary }]}>VisionariesAI</Text>
+              <Text style={[styles.subtitle, { color: colors.primary }]}>School System</Text>
+              <Text style={[styles.description, { color: colors.textSecondary }]}>
                 Sign in to access your school management portal
               </Text>
             </View>
@@ -138,11 +181,18 @@ export function LoginScreen() {
             {/* Login Form */}
             <View style={styles.form}>
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Email Address</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Email Address</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.inputBackground,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    },
+                  ]}
                   placeholder="Enter your organization email"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.placeholder}
                   value={email}
                   onChangeText={setEmail}
                   keyboardType="email-address"
@@ -153,11 +203,18 @@ export function LoginScreen() {
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Password</Text>
+                <Text style={[styles.label, { color: colors.textPrimary }]}>Password</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.inputBackground,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    },
+                  ]}
                   placeholder="Enter your password"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.placeholder}
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry
@@ -168,7 +225,7 @@ export function LoginScreen() {
               </View>
 
               <TouchableOpacity
-                style={[styles.loginButton, loading && styles.loginButtonDisabled]}
+                style={[styles.loginButton, { backgroundColor: colors.primary }, loading && styles.loginButtonDisabled]}
                 onPress={handleLogin}
                 disabled={loading}
               >
@@ -178,11 +235,96 @@ export function LoginScreen() {
                   <Text style={styles.loginButtonText}>Sign In</Text>
                 )}
               </TouchableOpacity>
+
             </View>
+
+            {/* Explore Demo Access (Development-Only) */}
+            {__DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === 'true' && (
+              <View style={[styles.demoSection, { borderTopColor: colors.border }]}>
+                <TouchableOpacity
+                  style={styles.demoHeaderToggle}
+                  onPress={() => setDemoExpanded(!demoExpanded)}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.demoHeading, { color: colors.textPrimary }]}>⚡ Explore Demo Access</Text>
+                    <Text style={[styles.demoSubtitle, { color: colors.textSecondary }]}>
+                      Choose a user role to preview the application and its role-specific features.
+                    </Text>
+                  </View>
+                  <Text style={[styles.demoToggleIcon, { color: colors.textSecondary }]}>{demoExpanded ? '▲' : '▼'}</Text>
+                </TouchableOpacity>
+
+                {demoExpanded && (
+                  <View style={styles.personaGrid}>
+                    {MOCK_PERSONAS.map((p) => {
+                      const isPersonaLoading = selectedPersonaLoading === p.id;
+                      return (
+                        <View
+                          key={p.id}
+                          style={[
+                            styles.personaCard,
+                            { backgroundColor: colors.surface, borderColor: colors.border },
+                          ]}
+                        >
+                          <View style={styles.personaCardHeader}>
+                            <Text style={[styles.personaBadge, { color: colors.textPrimary }]}>{p.badge}</Text>
+                            <View style={[styles.roleTag, { backgroundColor: colors.statusInfoBg }]}>
+                              <Text style={[styles.roleTagText, { color: colors.info }]}>{p.role.toUpperCase()}</Text>
+                            </View>
+                          </View>
+
+                          <Text style={[styles.personaName, { color: colors.textPrimary }]}>{p.name}</Text>
+                          <Text style={[styles.personaTitle, { color: colors.textSecondary }]}>{p.title}</Text>
+                          <Text style={[styles.personaContext, { color: colors.textSecondary }]}>
+                            🏢 {p.organization.name} • {p.branch.name}
+                          </Text>
+                          <Text style={[styles.personaDesc, { color: colors.textSecondary }]}>
+                            {p.accessibleSummary || 'Access role-specific features and modules.'}
+                          </Text>
+
+                          <View style={styles.personaActions}>
+                            <TouchableOpacity
+                              testID={`preview-btn-${p.id}`}
+                              style={[
+                                styles.previewButton,
+                                { backgroundColor: colors.primary },
+                                isPersonaLoading && styles.previewButtonLoading,
+                              ]}
+                              onPress={() => handleSelectDemoPersona(p)}
+                              disabled={Boolean(selectedPersonaLoading)}
+                              activeOpacity={0.8}
+                            >
+                              {isPersonaLoading ? (
+                                <ActivityIndicator color="#FFFFFF" size="small" />
+                              ) : (
+                                <Text style={styles.previewButtonText}>Preview as {p.role}</Text>
+                              )}
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              testID={`routes-btn-${p.id}`}
+                              style={[
+                                styles.routesButton,
+                                { backgroundColor: colors.cardBackground, borderWidth: 1, borderColor: colors.border },
+                              ]}
+                              onPress={() => setRouteExplorerPersona(p)}
+                              activeOpacity={0.7}
+                            >
+                              <Text style={[styles.routesButtonText, { color: colors.textPrimary }]}>🗺️ Routes</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            )}
 
             {/* Help Text */}
             <View style={styles.helpSection}>
-              <Text style={styles.helpText}>
+              <Text style={[styles.helpText, { color: colors.textSecondary }]}>
                 Need help? Contact your school administrator
               </Text>
             </View>
@@ -192,9 +334,21 @@ export function LoginScreen() {
 
       {/* Footer */}
       <View style={styles.footer}>
-        <Text style={styles.footerText}>VisionariesAI Labs PVT. LTD.</Text>
-        <Text style={styles.versionText}>Version 1.0.0</Text>
+        <Text style={[styles.footerText, { color: colors.primary }]}>VisionariesAI Labs PVT. LTD.</Text>
+        <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version 1.0.0</Text>
       </View>
+
+      {routeExplorerPersona && (
+        <RoleRouteExplorer
+          visible={Boolean(routeExplorerPersona)}
+          persona={routeExplorerPersona}
+          onClose={() => setRouteExplorerPersona(null)}
+          onSelectRoute={async (route) => {
+            await handleSelectDemoPersona(routeExplorerPersona);
+            router.push(route as any);
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -312,5 +466,118 @@ const styles = StyleSheet.create({
     color: '#4A90E2',
     fontSize: 10,
     opacity: 0.6,
+  },
+  demoSection: {
+    marginTop: 28,
+    paddingTop: 24,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  demoHeaderToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  demoHeading: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  demoSubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 3,
+    lineHeight: 18,
+  },
+  demoToggleIcon: {
+    fontSize: 16,
+    color: '#64748B',
+    paddingLeft: 8,
+  },
+  personaGrid: {
+    gap: 12,
+  },
+  personaCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  personaCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  personaBadge: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  roleTag: {
+    backgroundColor: '#E0F2FE',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  roleTagText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  personaName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  personaTitle: {
+    fontSize: 13,
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  personaContext: {
+    fontSize: 11,
+    color: '#475569',
+    marginBottom: 6,
+  },
+  personaDesc: {
+    fontSize: 12,
+    color: '#334155',
+    lineHeight: 16,
+    marginBottom: 12,
+  },
+  personaActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  previewButton: {
+    flex: 1,
+    backgroundColor: '#0284C7',
+    height: 40,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewButtonLoading: {
+    opacity: 0.7,
+  },
+  previewButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  routesButton: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    height: 40,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  routesButtonText: {
+    color: '#334155',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

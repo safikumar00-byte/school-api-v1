@@ -19,6 +19,7 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
+import { EmptyState } from '@/components/EmptyState';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { 
@@ -59,13 +60,28 @@ interface Task {
 
 export default function TaskListScreen() {
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canManageTasks = hasPermission('tasks.manage');
+  const canSubmitTasks = hasPermission('tasks.submit') || hasPermission('tasks.own');
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAssignedBy, setSelectedAssignedBy] = useState<number | null>(null);
+  const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [submitModalVisible, setSubmitModalVisible] = useState(false);
+  const [submissionNotes, setSubmissionNotes] = useState('');
+  const [submissionLink, setSubmissionLink] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedAssignedBy(null);
+    setSelectedStatus('all');
+  };
+
+  const hasActiveFilters = Boolean(searchQuery || selectedAssignedBy !== null || selectedStatus !== 'all');
 
   // Global filters
   const {
@@ -100,17 +116,46 @@ export default function TaskListScreen() {
   const filteredTasks = useMemo(() => {
     if (!tasks || !Array.isArray(tasks)) return [];
     
-    return tasks.filter((task: Task) => {
+    return tasks.filter((task: any) => {
       const matchesSearch = !searchQuery || 
         (task.title && task.title.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (task.description && task.description.toLowerCase().includes(searchQuery.toLowerCase()));
       
       const matchesAssignedBy = !selectedAssignedBy || 
         (task.created_by && task.created_by.id === selectedAssignedBy);
+
+      const taskStatusText = (task.status || (task.is_submitted ? 'Completed' : 'Pending')).toLowerCase();
+      const matchesStatus = selectedStatus === 'all' || taskStatusText === selectedStatus.toLowerCase();
       
-      return matchesSearch && matchesAssignedBy;
+      return matchesSearch && matchesAssignedBy && matchesStatus;
     });
-  }, [tasks, searchQuery, selectedAssignedBy]);
+  }, [tasks, searchQuery, selectedAssignedBy, selectedStatus]);
+
+  const handleSubmitTaskWork = async () => {
+    if (!selectedTask) return;
+    if (!submissionNotes.trim()) {
+      Alert.alert('Validation Error', 'Please enter submission notes or summary.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await apiService.createTaskSubmission({
+        task_id: selectedTask.id,
+        submission_notes: submissionNotes.trim(),
+        submission_link: submissionLink.trim(),
+      });
+      setSubmitModalVisible(false);
+      setDetailModalVisible(false);
+      setSubmissionNotes('');
+      setSubmissionLink('');
+      refetchTasks();
+      Alert.alert('Submitted', 'Task response submitted for review.');
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to submit task response.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -208,7 +253,7 @@ export default function TaskListScreen() {
         </Text>
       </View>
 
-      {item.assigned_users && item.assigned_users.length > 0 && (
+      {Array.isArray(item.assigned_users) && item.assigned_users.length > 0 && (
         <View style={styles.assignedUsers}>
           <Text style={[styles.assignedLabel, { color: colors.textSecondary }]}>
             Assigned to:
@@ -337,22 +382,95 @@ export default function TaskListScreen() {
               )}
 
               <View style={styles.modalActions}>
-                <TouchableOpacity
-                  style={[styles.actionButton, styles.editButton, { backgroundColor: colors.primary }]}
-                  onPress={() => handleEditTask(selectedTask)}
-                >
-                  <Text style={styles.actionButtonText}>Edit</Text>
-                </TouchableOpacity>
+                {canSubmitTasks && !selectedTask.is_submitted && (
+                  <TouchableOpacity
+                    style={[styles.actionButton, { backgroundColor: '#10B981' }]}
+                    onPress={() => {
+                      setSubmissionNotes('');
+                      setSubmissionLink('');
+                      setSubmitModalVisible(true);
+                    }}
+                  >
+                    <Text style={styles.actionButtonText}>Submit Work</Text>
+                  </TouchableOpacity>
+                )}
 
-                <TouchableOpacity
-                  style={[styles.actionButton, styles.deleteButton]}
-                  onPress={() => handleDeleteTask(selectedTask)}
-                >
-                  <Text style={styles.actionButtonText}>Delete</Text>
-                </TouchableOpacity>
+                {canManageTasks && (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.actionButton, styles.editButton, { backgroundColor: colors.primary }]}
+                      onPress={() => handleEditTask(selectedTask)}
+                    >
+                      <Text style={styles.actionButtonText}>Edit</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.actionButton, styles.deleteButton]}
+                      onPress={() => handleDeleteTask(selectedTask)}
+                    >
+                      <Text style={styles.actionButtonText}>Delete</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
               </View>
             </ScrollView>
           )}
+        </View>
+      </View>
+    </Modal>
+  );
+
+  const renderSubmitModal = () => (
+    <Modal
+      visible={submitModalVisible}
+      animationType="slide"
+      transparent={true}
+      onRequestClose={() => setSubmitModalVisible(false)}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Submit Task Response</Text>
+            <TouchableOpacity onPress={() => setSubmitModalVisible(false)} style={styles.closeButton}>
+              <Text style={[styles.closeButtonText, { color: colors.primary }]}>✕</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.modalBody}>
+            <Text style={[styles.detailLabel, { color: colors.textSecondary, marginBottom: 6 }]}>
+              Task: {selectedTask?.title}
+            </Text>
+            <TextInput
+              style={[styles.searchInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.textPrimary, height: 96, textAlignVertical: 'top', paddingTop: 10, marginBottom: 12 }]}
+              placeholder="Describe completed work / notes *"
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              value={submissionNotes}
+              onChangeText={setSubmissionNotes}
+            />
+            <TextInput
+              style={[styles.searchInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.textPrimary, marginBottom: 16 }]}
+              placeholder="Document / work URL (optional)"
+              placeholderTextColor={colors.textSecondary}
+              value={submissionLink}
+              onChangeText={setSubmissionLink}
+              autoCapitalize="none"
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.actionButton, { backgroundColor: colors.border }]}
+                onPress={() => setSubmitModalVisible(false)}
+              >
+                <Text style={[styles.actionButtonText, { color: colors.textPrimary }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionButton, { backgroundColor: colors.primary }]}
+                onPress={handleSubmitTaskWork}
+                disabled={submitting}
+              >
+                <Text style={styles.actionButtonText}>{submitting ? 'Submitting...' : 'Submit Response'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
       </View>
     </Modal>
@@ -427,19 +545,48 @@ export default function TaskListScreen() {
               onValueChange={setSelectedAssignedBy}
               compact={true}
             />
+
+            <ModalDropdownFilter
+              label="Status"
+              items={[
+                { id: 'all', name: 'All Statuses' },
+                { id: 'pending', name: 'Pending' },
+                { id: 'in progress', name: 'In Progress' },
+                { id: 'in review', name: 'In Review' },
+                { id: 'completed', name: 'Completed' },
+              ]}
+              selectedValue={selectedStatus}
+              onValueChange={setSelectedStatus}
+              compact={true}
+            />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                style={[styles.resetButton, { borderColor: colors.border }]}
+                onPress={handleResetFilters}
+                accessibilityRole="button"
+                accessibilityLabel="Reset filters"
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>
+                  ↺ Reset
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
 
       {/* Add Task Button */}
-      <View style={styles.addButtonContainer}>
-        <TouchableOpacity
-          style={[styles.addButton, { backgroundColor: colors.primary }]}
-          onPress={() => router.push('/tasks/add-edit-task')}
-        >
-          <Text style={styles.addButtonText}>+ Add New Task</Text>
-        </TouchableOpacity>
-      </View>
+      {canManageTasks && (
+        <View style={styles.addButtonContainer}>
+          <TouchableOpacity
+            style={[styles.addButton, { backgroundColor: colors.primary }]}
+            onPress={() => router.push('/tasks/add-edit-task')}
+          >
+            <Text style={styles.addButtonText}>+ Add New Task</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Content */}
       {isLoading ? (
@@ -478,16 +625,19 @@ export default function TaskListScreen() {
             />
           }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No tasks found
-              </Text>
-            </View>
+            <EmptyState
+              icon="📋"
+              title="No Tasks Found"
+              description={hasActiveFilters ? "No tasks match your active search or assigned-by filter." : "No tasks available for this branch and academic year."}
+              actionText={hasActiveFilters ? "Reset Filters" : undefined}
+              onAction={handleResetFilters}
+            />
           }
         />
       )}
 
       {renderDetailModal()}
+      {renderSubmitModal()}
     </SafeAreaView>
   );
 }
@@ -520,6 +670,18 @@ const styles = StyleSheet.create({
   },
   filtersLabel: {
     fontSize: 14,
+    fontWeight: '600',
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  resetButtonText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   addButtonContainer: {

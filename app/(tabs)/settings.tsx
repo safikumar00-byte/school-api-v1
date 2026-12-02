@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -18,9 +18,10 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { apiService } from '@/api/apiService';
 
 export default function SettingsScreen() {
-  const { colors, isDark, toggleTheme, fontSize, setFontSize } = useTheme();
+  const { colors, isDark, themeMode, setThemeMode, fontSize, setFontSize } = useTheme();
   const { user, logout } = useAuth();
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -35,7 +36,70 @@ export default function SettingsScreen() {
     emailNotifications: true,
     phoneNotifications: false,
     twoFactorAuth: false,
+    devicePushSupported: false,
+    categories: {
+      Task: true,
+      Leave: true,
+      Event: true,
+      Fee: true,
+      Attendance: true,
+      Announcement: true,
+      Chat: true,
+      Transport: true,
+    } as Record<string, boolean>,
   });
+  const [prefsSaving, setPrefsSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiService
+      .getNotificationPreferences()
+      .then((res) => {
+        if (active && res) {
+          setPreferences((prev) => ({
+            ...prev,
+            ...res,
+            categories: {
+              ...prev.categories,
+              ...(res.categories || {}),
+            },
+          }));
+        }
+      })
+      .catch(() => {
+        // Non-fatal fallback to defaults
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const updatePrefField = async (patch: any) => {
+    const nextPrefs = {
+      ...preferences,
+      ...patch,
+      categories: {
+        ...preferences.categories,
+        ...(patch.categories || {}),
+      },
+    };
+    setPreferences(nextPrefs);
+    setPrefsSaving(true);
+    try {
+      const saved = await apiService.updateNotificationPreferences(nextPrefs);
+      if (saved) {
+        setPreferences((prev) => ({
+          ...prev,
+          ...saved,
+          categories: { ...prev.categories, ...(saved.categories || {}) },
+        }));
+      }
+    } catch {
+      // keep optimistic UI if offline
+    } finally {
+      setPrefsSaving(false);
+    }
+  };
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [themeModalVisible, setThemeModalVisible] = useState(false);
   const [fontModalVisible, setFontModalVisible] = useState(false);
@@ -53,12 +117,7 @@ export default function SettingsScreen() {
   };
 
   const handleThemeChange = (theme: 'light' | 'dark' | 'system') => {
-    if (theme === 'system') {
-      // Handle system theme
-      toggleTheme();
-    } else {
-      toggleTheme();
-    }
+    setThemeMode(theme);
   };
 
   // const toggleTheme = () => {
@@ -116,14 +175,17 @@ export default function SettingsScreen() {
     title,
     subtitle,
     onPress,
-    rightElement
+    rightElement,
+    testID,
   }: {
     title: string;
     subtitle?: string;
     onPress?: () => void;
     rightElement?: React.ReactNode;
+    testID?: string;
   }) => (
     <TouchableOpacity
+      testID={testID}
       style={[styles.settingItem, { borderBottomColor: colors.border }]}
       onPress={onPress}
       disabled={!onPress}
@@ -159,6 +221,7 @@ export default function SettingsScreen() {
         {/* Appearance Section */}
         <SettingSection title="Appearance">
           <SettingItem
+            testID="settings-theme-item"
             title="Theme"
             subtitle={isDark ? 'Dark' : 'Light'}
             onPress={() => setThemeModalVisible(true)}
@@ -201,9 +264,7 @@ export default function SettingsScreen() {
             rightElement={
               <Switch
                 value={preferences.twoFactorAuth}
-                onValueChange={(value) =>
-                  setPreferences(prev => ({ ...prev, twoFactorAuth: value }))
-                }
+                onValueChange={(value) => updatePrefField({ twoFactorAuth: value })}
                 trackColor={{ false: colors.border, true: colors.primary }}
               />
             }
@@ -211,10 +272,10 @@ export default function SettingsScreen() {
 
           {user?.role === 'admin' && (
             <SettingItem
-              title="Role Switcher"
-              subtitle="Switch between roles"
+              title="Demo Persona Switcher"
+              subtitle={`Signed in as ${user?.role || 'User'} — tap to switch persona`}
               onPress={() => {
-                showAlert('Coming Soon', 'Role switching will be available soon');
+                router.push('/auth/login');
               }}
               rightElement={<Text style={[styles.chevron, { color: colors.textSecondary }]}>›</Text>}
             />
@@ -223,15 +284,18 @@ export default function SettingsScreen() {
 
         {/* Notification Preferences Section */}
         <SettingSection title="Notification Preferences">
+          <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+            <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+              In-app notifications are persisted per user via backend settings{prefsSaving ? ' (saving...)' : ''}. Native device push (FCM/APNs) requires mobile push credentials and is simulated in preview mode.
+            </Text>
+          </View>
           <SettingItem
             title="System Notifications"
-            subtitle="In-app notifications"
+            subtitle="In-app feed & alert banners"
             rightElement={
               <Switch
                 value={preferences.systemNotifications}
-                onValueChange={(value) =>
-                  setPreferences(prev => ({ ...prev, systemNotifications: value }))
-                }
+                onValueChange={(value) => updatePrefField({ systemNotifications: value })}
                 trackColor={{ false: colors.border, true: colors.primary }}
               />
             }
@@ -239,31 +303,42 @@ export default function SettingsScreen() {
 
           <SettingItem
             title="Email Notifications"
-            subtitle="Receive notifications via email"
+            subtitle="Digest & official circulars (simulated)"
             rightElement={
               <Switch
                 value={preferences.emailNotifications}
-                onValueChange={(value) =>
-                  setPreferences(prev => ({ ...prev, emailNotifications: value }))
-                }
+                onValueChange={(value) => updatePrefField({ emailNotifications: value })}
                 trackColor={{ false: colors.border, true: colors.primary }}
               />
             }
           />
 
           <SettingItem
-            title="Phone Notifications"
-            subtitle="SMS notifications"
+            title="SMS / Mobile Alerts"
+            subtitle="Urgent alerts only (simulated)"
             rightElement={
               <Switch
                 value={preferences.phoneNotifications}
-                onValueChange={(value) =>
-                  setPreferences(prev => ({ ...prev, phoneNotifications: value }))
-                }
+                onValueChange={(value) => updatePrefField({ phoneNotifications: value })}
                 trackColor={{ false: colors.border, true: colors.primary }}
               />
             }
           />
+
+          {Object.entries(preferences.categories || {}).map(([cat, enabled]) => (
+            <SettingItem
+              key={cat}
+              title={`${cat} Alerts`}
+              subtitle={`Receive in-app updates for ${cat.toLowerCase()}`}
+              rightElement={
+                <Switch
+                  value={Boolean(enabled)}
+                  onValueChange={(value) => updatePrefField({ categories: { [cat]: value } })}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                />
+              }
+            />
+          ))}
         </SettingSection>
 
         {/* About App Section */}
@@ -404,20 +479,36 @@ export default function SettingsScreen() {
               Select Font Size
             </Text>
 
-            {['small', 'medium', 'large'].map((size) => (
-              <TouchableOpacity
-                key={size}
-                style={[styles.modalOptionButton, { backgroundColor: colors.primary }]}
-                onPress={() => {
-                  handleFontSizeChange(size);
-                  setFontModalVisible(false);
-                }}
-              >
-                <Text style={[styles.modalOptionButtonText, { color: colors.textPrimary }]}>
-                  {size.charAt(0).toUpperCase() + size.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {(['small', 'medium', 'large'] as const).map((size) => {
+              const isSelected = fontSize === size;
+              return (
+                <TouchableOpacity
+                  key={size}
+                  style={[
+                    styles.modalOptionButton,
+                    {
+                      backgroundColor: isSelected ? colors.primary : colors.background,
+                      borderWidth: 1,
+                      borderColor: isSelected ? colors.primary : colors.border,
+                    },
+                  ]}
+                  onPress={() => {
+                    handleFontSizeChange(size);
+                    setFontModalVisible(false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.modalOptionButtonText,
+                      { color: isSelected ? colors.onPrimary : colors.textPrimary },
+                    ]}
+                  >
+                    {isSelected ? '✓ ' : ''}
+                    {size.charAt(0).toUpperCase() + size.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
 
             <TouchableOpacity
               style={[styles.modalOptionButton, { backgroundColor: colors.border }]}
@@ -441,20 +532,37 @@ export default function SettingsScreen() {
           <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Theme</Text>
 
-            {['light', 'dark', 'system'].map((option) => (
-              <TouchableOpacity
-                key={option}
-                style={[styles.modalOptionButton, { backgroundColor: colors.primary }]}
-                onPress={() => {
-                  handleThemeChange(option);
-                  setThemeModalVisible(false);
-                }}
-              >
-                <Text style={[styles.modalOptionButtonText, { color: colors.textPrimary }]}>
-                  {option === 'system' ? 'System Default' : option.charAt(0).toUpperCase() + option.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {(['light', 'dark', 'system'] as const).map((option) => {
+              const isSelected = themeMode === option;
+              return (
+                <TouchableOpacity
+                  key={option}
+                  testID={`theme-option-${option}`}
+                  style={[
+                    styles.modalOptionButton,
+                    {
+                      backgroundColor: isSelected ? colors.primary : colors.background,
+                      borderWidth: 1,
+                      borderColor: isSelected ? colors.primary : colors.border,
+                    },
+                  ]}
+                  onPress={() => {
+                    handleThemeChange(option);
+                    setThemeModalVisible(false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.modalOptionButtonText,
+                      { color: isSelected ? colors.onPrimary : colors.textPrimary },
+                    ]}
+                  >
+                    {isSelected ? '✓ ' : ''}
+                    {option === 'system' ? 'System Default' : option.charAt(0).toUpperCase() + option.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
 
             <TouchableOpacity
               style={[styles.modalOptionButton, { backgroundColor: colors.border }]}
@@ -531,6 +639,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '90%',
+    maxWidth: 460,
     padding: 20,
     borderRadius: 12,
     elevation: 8,

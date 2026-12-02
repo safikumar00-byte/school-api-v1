@@ -22,9 +22,14 @@ export const validateEmail = async (
   email: string,
 ): Promise<ValidateEmailResponse> => {
   try {
+    const activeBaseUrl =
+      __DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === "true"
+        ? (process.env.EXPO_PUBLIC_MOCK_API_URL || "http://localhost:8000")
+        : DEFAULT_BASE_URL;
+
     console.log("Validating email with API:", email);
     const response = await axios.post(
-      `${DEFAULT_BASE_URL}/api/organisations/validate-email/`,
+      `${activeBaseUrl}/api/organisations/validate-email/`,
       {
         email: email.trim().toLowerCase(),
       },

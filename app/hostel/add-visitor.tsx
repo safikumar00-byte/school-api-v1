@@ -1,16 +1,21 @@
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
+import { useHostelStudents } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 
 export default function AddVisitorScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const { selectedBranch } = useGlobalFilters();
   const [drawerVisible, setDrawerVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   
   const [formData, setFormData] = useState({
     visitorName: '',
@@ -18,12 +23,18 @@ export default function AddVisitorScreen() {
     idProof: null,
     visitingStudent: '',
     contactNo: '',
-    expectedInTime: '',
+    expectedInTime: new Date().toTimeString().slice(0, 5),
   });
 
   const [errors, setErrors] = useState<{[key: string]: string}>({});
+  const { data: apiStudents = [] } = useHostelStudents({ branch: selectedBranch });
 
-  const students = ['John Smith (H101)', 'Emily Davis (H205)', 'Alex Thompson (H303)', 'Sarah Wilson (H112)'];
+  const students = useMemo(() => {
+    if (Array.isArray(apiStudents) && apiStudents.length > 0) {
+      return apiStudents.map((s: any) => `${s.name || `${s.first_name} ${s.last_name}`.trim()} (${s.room?.room_number || 'H-101'})`);
+    }
+    return ['Aarav Patel (H-101)', 'Rohan Gupta (H-101)', 'Ananya Sharma (H-102)'];
+  }, [apiStudents]);
 
   const validateForm = () => {
     const newErrors: {[key: string]: string} = {};
@@ -50,22 +61,41 @@ export default function AddVisitorScreen() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!validateForm()) {
       return;
     }
 
-    // Submit the form
-    Alert.alert(
-      'Success',
-      'Visitor registered successfully!',
-      [
-        {
-          text: 'OK',
-          onPress: () => router.push('/hostel/visitor-list')
-        }
-      ]
-    );
+    const match = formData.visitingStudent.match(/^(.*?)\s*\((.*?)\)$/);
+    const studentName = match ? match[1].trim() : formData.visitingStudent;
+    const roomNumber = match ? match[2].trim() : 'H-101';
+
+    try {
+      setSubmitting(true);
+      await apiService.createHostelVisitor({
+        visitor_name: formData.visitorName.trim(),
+        student_name: studentName,
+        room_number: roomNumber,
+        phone_number: formData.contactNo.trim(),
+        purpose: formData.purpose.trim(),
+        in_time: formData.expectedInTime.trim(),
+        branch: selectedBranch,
+      });
+      Alert.alert(
+        'Success',
+        'Visitor registered successfully!',
+        [
+          {
+            text: 'OK',
+            onPress: () => router.push('/hostel/visitor-list')
+          }
+        ]
+      );
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to register visitor.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleImageUpload = () => {

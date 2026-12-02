@@ -20,7 +20,6 @@ import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLeaveQuota, useAllUsersExceptStudents } from '@/hooks/useApi';
-import { ApiService } from '@/services/ApiService'; // Assuming ApiService is available
 
 interface LeaveQuota {
   id: number;
@@ -107,11 +106,11 @@ export default function LeaveQuotaScreen() {
   });
 
   const quotaParams = useMemo(() => ({
-    branch: selectedBranch,
-    academic_year: selectedAcademicYear,
-    employee: selectedEmployee,
-    year: selectedYear,
-    leave_type: selectedLeaveType,
+    branch: selectedBranch || undefined,
+    academic_year: selectedAcademicYear || undefined,
+    employee: selectedEmployee || undefined,
+    year: selectedYear || undefined,
+    leave_type: selectedLeaveType || undefined,
   }), [selectedBranch, selectedAcademicYear, selectedEmployee, selectedYear, selectedLeaveType]);
 
   // Corrected API endpoint for leave quotas
@@ -150,7 +149,9 @@ export default function LeaveQuotaScreen() {
     { id: 0, name: 'All Employees' },
     ...(employees || []).map((employee: any) => ({
       id: employee.id,
-      name: employee.name || employee.email || 'Unnamed Employee'
+      name: employee.first_name
+        ? `${employee.first_name} ${employee.last_name || ''}`.trim()
+        : employee.name || employee.email || 'Unnamed Employee'
     }))
   ], [employees]);
 
@@ -298,7 +299,7 @@ export default function LeaveQuotaScreen() {
         <TopBar
           title="Leave Quota"
           onMenuPress={() => setDrawerVisible(true)}
-          onNotificationPress={() => router.push('/notifications')}
+          onNotificationsPress={() => router.push('/notifications')}
         />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -316,7 +317,7 @@ export default function LeaveQuotaScreen() {
       <TopBar
         title="Leave Quota"
         onMenuPress={() => setDrawerVisible(true)}
-        onNotificationPress={() => router.push('/notifications')}
+        onNotificationsPress={() => router.push('/notifications')}
       />
 
       {/* Global Filters */}

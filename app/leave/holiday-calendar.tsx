@@ -8,7 +8,6 @@ import {
   FlatList,
   ActivityIndicator,
   RefreshControl,
-  Calendar,
 } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -285,7 +284,7 @@ export default function HolidayCalendarScreen() {
                 { color: getHolidayTypeColor(holiday.type) },
               ]}
             >
-              {/* {holiday.type.toUpperCase()} */}
+              {(holiday.type || 'public').toUpperCase()}
             </Text>
           </View>
         </View>
@@ -358,7 +357,7 @@ export default function HolidayCalendarScreen() {
         <TopBar
           title="Holiday Calendar"
           onMenuPress={() => setDrawerVisible(true)}
-          onNotificationPress={() => router.push("/notifications")}
+          onNotificationsPress={() => router.push("/notifications")}
         />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -381,7 +380,7 @@ export default function HolidayCalendarScreen() {
       <TopBar
         title="Holiday Calendar"
         onMenuPress={() => setDrawerVisible(true)}
-        onNotificationPress={() => router.push("/notifications")}
+        onNotificationsPress={() => router.push("/notifications")}
       />
 
       {/* Global Filters */}
@@ -442,12 +441,12 @@ export default function HolidayCalendarScreen() {
               items={typeOptions}
               selectedValue={
                 selectedType
-                  ? Object.keys(typeMapping).find(
-                    (key) => typeMapping[key] === selectedType,
-                  ) || 0
+                  ? parseInt(Object.keys(typeMapping).find(
+                    (key) => (typeMapping as any)[key] === selectedType,
+                  ) || '0', 10)
                   : 0
               }
-              onValueChange={(value) => setSelectedType(typeMapping[value])}
+              onValueChange={(value) => setSelectedType((typeMapping as any)[value])}
               compact={true}
             />
           </View>

@@ -9,16 +9,20 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { EmptyState } from '@/components/EmptyState';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLeaveRequests, useAllUsersExceptStudents } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { GlobalFilters } from '@/components/GlobalFilters';
 
 interface LeaveRequest {
@@ -55,13 +59,37 @@ interface LeaveRequest {
 
 export default function LeaveRequestsScreen() {
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canApplyLeave = hasPermission('leave.apply');
+  const canManageLeave = hasPermission('leave.manage');
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<number | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
-  const [selectedLeaveType, setSelectedLeaveType] = useState<number | null>(null);
+  const [selectedLeaveType, setSelectedLeaveType] = useState<string | null>(null);
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
+  const [applyModalVisible, setApplyModalVisible] = useState(false);
+  const [submittingLeave, setSubmittingLeave] = useState(false);
+  const [decidingLeave, setDecidingLeave] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [leaveForm, setLeaveForm] = useState({
+    leave_type: 'Casual Leave',
+    from_date: new Date().toISOString().split('T')[0],
+    to_date: new Date().toISOString().split('T')[0],
+    reason: '',
+  });
+
+  const handleResetFilters = () => {
+    setSelectedEmployee(null);
+    setSelectedStatus(null);
+    setSelectedLeaveType(null);
+  };
+
+  const hasActiveFilters = Boolean(
+    selectedEmployee !== null ||
+    selectedStatus !== null ||
+    selectedLeaveType !== null
+  );
 
 
   // Global filters
@@ -94,10 +122,7 @@ export default function LeaveRequestsScreen() {
     employee: selectedEmployee,
     status: selectedStatus,
     leave_type: selectedLeaveType,
-    // user: user?.id || null,
-    limit: 5,
-    omit: 'modified_by,created_by,l1_approved_by__modified_by,l1_approved_by__group__permissions,l1_approved_by__education_details',
-    // other: '&user=&limit=5&offset=0&omit=modified_by,created_by,l1_approved_by__modified_by,l1_approved_by__group__permissions,l1_approved_by__education_details',
+    limit: 50,
   }), [selectedBranch, selectedAcademicYear, selectedEmployee, selectedStatus, selectedLeaveType]);
 
 
@@ -114,9 +139,11 @@ export default function LeaveRequestsScreen() {
   // Extract leave types from requests
   const leaveTypes = useMemo(() => {
     const types = new Map();
-    leaveRequests.forEach((request: LeaveRequest) => {
+    leaveRequests.forEach((request: any) => {
       if (request.leave_type) {
-        types.set(request.leave_type.id, request.leave_type);
+        const typeId = typeof request.leave_type === 'object' ? request.leave_type.id : request.leave_type;
+        const typeObj = typeof request.leave_type === 'object' ? request.leave_type : { id: typeId, name: typeId };
+        types.set(typeId, typeObj);
       }
     });
     return Array.from(types.values());
@@ -139,12 +166,12 @@ export default function LeaveRequestsScreen() {
     { id: 4, name: 'Cancelled' }
   ], []);
 
-  const statusMapping = {
+  const statusMapping: Record<number, string | null> = {
     0: null,
-    1: 'Pending',
-    2: 'Approved',
-    3: 'Rejected',
-    4: 'Cancelled'
+    1: 'pending',
+    2: 'approved',
+    3: 'rejected',
+    4: 'cancelled'
   };
 
   const leaveTypeOptions = useMemo(() => [
@@ -154,6 +181,13 @@ export default function LeaveRequestsScreen() {
       name: type.name || 'Unnamed Leave Type'
     }))
   ], [leaveTypes]);
+
+  const leaveSummary = useMemo(() => {
+    const pending = leaveRequests.filter((r: any) => (r.status || '').toLowerCase() === 'pending').length;
+    const approved = leaveRequests.filter((r: any) => (r.status || '').toLowerCase() === 'approved').length;
+    const rejected = leaveRequests.filter((r: any) => (r.status || '').toLowerCase() === 'rejected').length;
+    return { total: leaveRequests.length, pending, approved, rejected };
+  }, [leaveRequests]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -195,7 +229,70 @@ export default function LeaveRequestsScreen() {
   };
 
   const handleRequestPress = (request: LeaveRequest) => {
+    setRejectionReason(request.rejection_reason || '');
     setSelectedRequest(request);
+  };
+
+  const handleSubmitLeave = async () => {
+    if (!leaveForm.from_date.trim() || !leaveForm.to_date.trim()) {
+      Alert.alert('Validation Error', 'Please provide both start and end dates (YYYY-MM-DD).');
+      return;
+    }
+    const fromD = new Date(leaveForm.from_date);
+    const toD = new Date(leaveForm.to_date);
+    if (isNaN(fromD.getTime()) || isNaN(toD.getTime()) || toD < fromD) {
+      Alert.alert('Invalid Date Range', 'To Date must be on or after From Date.');
+      return;
+    }
+    if (!leaveForm.reason.trim()) {
+      Alert.alert('Validation Error', 'Please enter a reason for leave.');
+      return;
+    }
+    try {
+      setSubmittingLeave(true);
+      await apiService.createLeaveRequest({
+        leave_type: leaveForm.leave_type,
+        from_date: leaveForm.from_date.trim(),
+        to_date: leaveForm.to_date.trim(),
+        reason: leaveForm.reason.trim(),
+        branch: selectedBranch,
+        academic_year: selectedAcademicYear,
+      });
+      setApplyModalVisible(false);
+      setLeaveForm((prev) => ({ ...prev, reason: '' }));
+      refetchRequests();
+      Alert.alert('Success', 'Leave request submitted for approval.');
+    } catch (err: any) {
+      Alert.alert('Unable to Submit', err.response?.data?.detail || 'Failed to submit leave request.');
+    } finally {
+      setSubmittingLeave(false);
+    }
+  };
+
+  const handleLeaveDecision = async (decision: 'approved' | 'rejected' | 'cancelled') => {
+    if (!selectedRequest) return;
+    if (decision === 'rejected' && !rejectionReason.trim()) {
+      Alert.alert('Validation Error', 'Please enter a rejection reason.');
+      return;
+    }
+    try {
+      setDecidingLeave(true);
+      if (decision === 'cancelled') {
+        await apiService.updateLeaveRequest(selectedRequest.id, { status: 'cancelled' });
+      } else {
+        await apiService.approveLeaveRequest(selectedRequest.id, {
+          status: decision,
+          rejection_reason: decision === 'rejected' ? rejectionReason.trim() : undefined,
+        });
+      }
+      setSelectedRequest(null);
+      refetchRequests();
+      Alert.alert('Success', `Leave request marked as ${decision}.`);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to process leave decision.');
+    } finally {
+      setDecidingLeave(false);
+    }
   };
 
   const renderRequestCard = ({ item }: { item: LeaveRequest }) => (
@@ -257,14 +354,13 @@ export default function LeaveRequestsScreen() {
   );
 
   const renderEmptyState = () => (
-    <View style={styles.emptyState}>
-      <Text style={[styles.emptyStateTitle, { color: colors.textPrimary }]}>
-        No Leave Requests Found
-      </Text>
-      <Text style={[styles.emptyStateText, { color: colors.textSecondary }]}>
-        There are no leave requests matching your current filters.
-      </Text>
-    </View>
+    <EmptyState
+      icon="🏖️"
+      title="No Leave Requests Found"
+      description={hasActiveFilters ? "No leave requests match your selected filters." : "There are no leave requests recorded for this period."}
+      actionText={hasActiveFilters ? "Reset Filters" : undefined}
+      onAction={hasActiveFilters ? handleResetFilters : undefined}
+    />
   );
 
   const renderErrorState = () => (
@@ -292,7 +388,7 @@ export default function LeaveRequestsScreen() {
         <TopBar
           title="Leave Requests"
           onMenuPress={() => setDrawerVisible(true)}
-          onNotificationPress={() => router.push('/notifications')}
+          onNotificationsPress={() => router.push('/(tabs)/notifications')}
         />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -310,33 +406,14 @@ export default function LeaveRequestsScreen() {
       <TopBar
         title="Leave Requests"
         onMenuPress={() => setDrawerVisible(true)}
-        onNotificationPress={() => router.push('/notifications')}
+        onNotificationsPress={() => router.push('/(tabs)/notifications')}
       />
 
       {/* Global Filters */}
       <View style={[styles.filtersContainer, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filtersScroll}>
           <View style={styles.filtersRow}>
-            {/* <Text style={[styles.filtersLabel, { color: colors.textSecondary }]}>Filters:</Text> */}
-
-            {/* <ModalDropdownFilter
-              label="Branch"
-              items={branches || []}
-              selectedValue={selectedBranch}
-              onValueChange={() => { }} // Read-only from global filters
-              compact={true}
-            />
-
-            <ModalDropdownFilter
-              label="Academic Year"
-              items={academicYears || []}
-              selectedValue={selectedAcademicYear}
-              onValueChange={() => { }} // Read-only from global filters
-              compact={true}
-            /> */}
-
             <GlobalFilters />
-
 
             <ModalDropdownFilter
               label="Employee"
@@ -350,8 +427,8 @@ export default function LeaveRequestsScreen() {
             <ModalDropdownFilter
               label="Status"
               items={statusOptions}
-              selectedValue={selectedStatus ? Object.keys(statusMapping).find(key => statusMapping[key] === selectedStatus) || 0 : 0}
-              onValueChange={(value) => setSelectedStatus(statusMapping[value])}
+              selectedValue={selectedStatus ? parseInt(Object.keys(statusMapping).find(key => (statusMapping as any)[key] === selectedStatus) || '0', 10) : 0}
+              onValueChange={(value) => setSelectedStatus((statusMapping as any)[value])}
               compact={true}
             />
 
@@ -359,11 +436,37 @@ export default function LeaveRequestsScreen() {
               label="Leave Type"
               items={leaveTypeOptions}
               selectedValue={selectedLeaveType || 0}
-              onValueChange={(value) => setSelectedLeaveType(value === 0 ? null : value)}
+              onValueChange={(value) => setSelectedLeaveType(value === 0 ? null : String(value))}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                onPress={handleResetFilters}
+                style={[styles.resetButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>↺ Reset</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
+      </View>
+
+      {/* Summary & Apply Leave Bar */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: '#F59E0B' }}>Pending: {leaveSummary.pending}</Text>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: '#10B981' }}>Approved: {leaveSummary.approved}</Text>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: '#EF4444' }}>Rejected: {leaveSummary.rejected}</Text>
+        </View>
+        {canApplyLeave && (
+          <TouchableOpacity
+            style={{ backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 }}
+            onPress={() => setApplyModalVisible(true)}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 13 }}>+ Apply Leave</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Content */}
@@ -395,6 +498,168 @@ export default function LeaveRequestsScreen() {
         )}
       </View>
 
+      {/* Apply Leave Modal */}
+      <Modal
+        visible={applyModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setApplyModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.textPrimary }}>Apply for Leave</Text>
+              <TouchableOpacity onPress={() => setApplyModalVisible(false)}>
+                <Text style={{ fontSize: 18, color: colors.primary }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary, marginBottom: 6 }}>Category</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+              {['Casual Leave', 'Sick Leave', 'Privilege Leave'].map((lt) => (
+                <TouchableOpacity
+                  key={lt}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: leaveForm.leave_type === lt ? colors.primary : colors.border,
+                    backgroundColor: leaveForm.leave_type === lt ? colors.primary + '20' : colors.background,
+                  }}
+                  onPress={() => setLeaveForm((p) => ({ ...p, leave_type: lt }))}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: leaveForm.leave_type === lt ? colors.primary : colors.textPrimary }}>
+                    {lt}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginBottom: 4 }}>From Date *</Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, height: 40, color: colors.textPrimary, backgroundColor: colors.background }}
+                  value={leaveForm.from_date}
+                  onChangeText={(t) => setLeaveForm((p) => ({ ...p, from_date: t }))}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={colors.textSecondary}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginBottom: 4 }}>To Date *</Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, height: 40, color: colors.textPrimary, backgroundColor: colors.background }}
+                  value={leaveForm.to_date}
+                  onChangeText={(t) => setLeaveForm((p) => ({ ...p, to_date: t }))}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={colors.textSecondary}
+                />
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginBottom: 4 }}>Reason *</Text>
+            <TextInput
+              style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, paddingTop: 8, height: 80, textAlignVertical: 'top', color: colors.textPrimary, backgroundColor: colors.background, marginBottom: 14 }}
+              value={leaveForm.reason}
+              onChangeText={(t) => setLeaveForm((p) => ({ ...p, reason: t }))}
+              placeholder="Enter leave reason..."
+              placeholderTextColor={colors.textSecondary}
+              multiline
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                style={{ flex: 1, paddingVertical: 11, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center' }}
+                onPress={() => setApplyModalVisible(false)}
+              >
+                <Text style={{ color: colors.textSecondary, fontWeight: '600' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, paddingVertical: 11, borderRadius: 8, backgroundColor: colors.primary, alignItems: 'center' }}
+                onPress={handleSubmitLeave}
+                disabled={submittingLeave}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>{submittingLeave ? 'Submitting...' : 'Submit Request'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Review / Action Modal */}
+      <Modal
+        visible={!!selectedRequest}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setSelectedRequest(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.textPrimary }}>Leave Request Details</Text>
+              <TouchableOpacity onPress={() => setSelectedRequest(null)}>
+                <Text style={{ fontSize: 18, color: colors.primary }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            {selectedRequest && (
+              <>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 }}>
+                  {selectedRequest.user?.first_name || selectedRequest.employee?.first_name || 'Employee'}
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.primary, marginBottom: 8 }}>
+                  {selectedRequest.leave_type} • {selectedRequest.days_requested || calculateDays(selectedRequest.from_date, selectedRequest.to_date)} day(s)
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 6 }}>
+                  Dates: {formatDate(selectedRequest.from_date)} → {formatDate(selectedRequest.to_date)}
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.textPrimary, marginBottom: 8 }}>
+                  Reason: {selectedRequest.reason}
+                </Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: getStatusColor(selectedRequest.status), marginBottom: 12 }}>
+                  Status: {getStatusLabel(selectedRequest.status)}
+                </Text>
+
+                {canManageLeave && selectedRequest.status === 'pending' && (
+                  <>
+                    <TextInput
+                      style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, height: 42, color: colors.textPrimary, backgroundColor: colors.background, marginBottom: 12 }}
+                      placeholder="Rejection reason (required if rejecting)"
+                      placeholderTextColor={colors.textSecondary}
+                      value={rejectionReason}
+                      onChangeText={setRejectionReason}
+                    />
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#10B981', paddingVertical: 11, borderRadius: 8, alignItems: 'center' }}
+                        onPress={() => handleLeaveDecision('approved')}
+                        disabled={decidingLeave}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Approve</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#EF4444', paddingVertical: 11, borderRadius: 8, alignItems: 'center' }}
+                        onPress={() => handleLeaveDecision('rejected')}
+                        disabled={decidingLeave}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Reject</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+
+                {selectedRequest.status === 'pending' && (selectedRequest.employee?.id === user?.id || selectedRequest.user?.email === user?.email) && (
+                  <TouchableOpacity
+                    style={{ marginTop: 10, borderWidth: 1, borderColor: '#6B7280', paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
+                    onPress={() => handleLeaveDecision('cancelled')}
+                    disabled={decidingLeave}
+                  >
+                    <Text style={{ color: '#6B7280', fontWeight: '600' }}>Withdraw / Cancel Request</Text>
+                  </TouchableOpacity>
+                )}
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
       <SideDrawer visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
     </SafeAreaView>
   );
@@ -421,6 +686,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginRight: 8,
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignSelf: 'center',
+    marginLeft: 8,
+  },
+  resetButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   content: {
     flex: 1,

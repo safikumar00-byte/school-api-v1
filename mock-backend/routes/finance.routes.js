@@ -23,6 +23,7 @@ router.get('/fee-dashboard/fee-overview-analytics/', financeController.getFeeDas
 router.get('/total-fee-summary/', financeController.getTotalFeeSummary);
 router.get('/fee-summary/', financeController.getFeeSummary);
 router.get('/fee-payments/', financeController.getFeePayments);
+router.post('/fee-payments/', financeController.createFeePayment);
 
 // Expenditures
 router.get('/expenditure/', financeController.getExpenditures);
@@ -45,5 +46,19 @@ router.get('/salary-categories/', financeController.getSalaryCategories);
 router.post('/salary-categories/', financeController.createSalaryCategory);
 router.patch('/salary-categories/:id/', financeController.updateSalaryCategory);
 router.delete('/salary-categories/:id/', financeController.deleteSalaryCategory);
+
+// Payroll Records
+router.get('/payroll/', financeController.getPayrollRecords);
+router.post('/payroll/', financeController.createPayrollRecord);
+router.patch('/payroll/:id/', financeController.updatePayrollRecord);
+
+// Income Records
+router.get('/income/', financeController.getIncomeRecords);
+router.post('/income/', financeController.createIncomeRecord);
+
+// Money Requests
+router.get('/money-requests/', financeController.getMoneyRequests);
+router.post('/money-requests/', financeController.createMoneyRequest);
+router.patch('/money-requests/:id/', financeController.updateMoneyRequest);
 
 module.exports = router;

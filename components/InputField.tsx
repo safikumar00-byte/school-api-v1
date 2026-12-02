@@ -1,7 +1,7 @@
-
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { IconSymbol } from './ui/IconSymbol';
+import { useTheme } from '@/contexts/ThemeContext';
 
 interface InputFieldProps {
   label: string;
@@ -26,21 +26,30 @@ export const InputField: React.FC<InputFieldProps> = ({
   autoCapitalize = 'none',
   style,
 }) => {
+  const { colors } = useTheme();
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
   const togglePasswordVisibility = () => {
-    setIsPasswordVisible(!isPasswordVisible);
+    setIsPasswordVisible((prev) => !prev);
   };
 
   return (
     <View style={[styles.container, style]}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={[styles.inputContainer, isFocused && styles.focusedInput, error && styles.errorInput]}>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>
+      <View
+        style={[
+          styles.inputContainer,
+          {
+            backgroundColor: colors.inputBackground,
+            borderColor: error ? colors.error : isFocused ? colors.primary : colors.border,
+          },
+        ]}
+      >
         <TextInput
-          style={styles.input}
+          style={[styles.input, { color: colors.textPrimary }]}
           placeholder={placeholder}
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor={colors.placeholder}
           value={value}
           onChangeText={onChangeText}
           secureTextEntry={secureTextEntry && !isPasswordVisible}
@@ -50,16 +59,21 @@ export const InputField: React.FC<InputFieldProps> = ({
           onBlur={() => setIsFocused(false)}
         />
         {secureTextEntry && (
-          <TouchableOpacity onPress={togglePasswordVisibility} style={styles.eyeIcon}>
+          <TouchableOpacity
+            onPress={togglePasswordVisibility}
+            style={styles.eyeIcon}
+            accessibilityRole="button"
+            accessibilityLabel={isPasswordVisible ? 'Hide password' : 'Show password'}
+          >
             <IconSymbol
               name={isPasswordVisible ? 'eye.slash' : 'eye'}
               size={20}
-              color="#6B7280"
+              color={colors.textSecondary}
             />
           </TouchableOpacity>
         )}
       </View>
-      {error && <Text style={styles.errorText}>{error}</Text>}
+      {error && <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>}
     </View>
   );
 };
@@ -71,36 +85,25 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1E1E1E',
     marginBottom: 8,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-  },
-  focusedInput: {
-    borderColor: '#004AAD',
-  },
-  errorInput: {
-    borderColor: '#EF4444',
   },
   input: {
     flex: 1,
-    paddingVertical: 16,
+    paddingVertical: 14,
     paddingHorizontal: 16,
     fontSize: 16,
-    color: '#1E1E1E',
   },
   eyeIcon: {
-    padding: 16,
+    padding: 14,
   },
   errorText: {
     fontSize: 12,
-    color: '#EF4444',
-    marginTop: 4,
+    marginTop: 6,
   },
 });

@@ -8,6 +8,9 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Modal,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,6 +21,7 @@ import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
 import { useHostelProducts, useInventoryTypes } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 export default function HostelInventoryScreen() {
   const { colors } = useTheme();
@@ -26,6 +30,59 @@ export default function HostelInventoryScreen() {
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
+  const [activeProduct, setActiveProduct] = useState<any | null>(null);
+  const [modalMode, setModalMode] = useState<'add' | 'edit' | 'usage' | null>(null);
+  const [stockDelta, setStockDelta] = useState('1');
+  const [productForm, setProductForm] = useState({ name: '', category: 'Bedding', quantity: '10', min_quantity: '5', price: '100', location: 'Hostel Store' });
+
+  const handleSaveHostelProduct = async () => {
+    try {
+      if (modalMode === 'usage' && activeProduct) {
+        const delta = parseInt(stockDelta, 10);
+        if (isNaN(delta) || delta === 0) {
+          Alert.alert('Validation Error', 'Enter a non-zero quantity adjustment (e.g. -2 or +5).');
+          return;
+        }
+        await apiService.updateHostelProduct(activeProduct.id, { delta });
+        Alert.alert('Updated', 'Hostel stock updated.');
+      } else if (modalMode === 'edit' && activeProduct) {
+        const qty = parseInt(productForm.quantity, 10);
+        if (isNaN(qty) || qty < 0) {
+          Alert.alert('Validation Error', 'Quantity cannot be negative.');
+          return;
+        }
+        await apiService.updateHostelProduct(activeProduct.id, {
+          name: productForm.name.trim(),
+          category: productForm.category,
+          quantity: qty,
+          min_quantity: parseInt(productForm.min_quantity, 10) || 5,
+          price: parseFloat(productForm.price) || 0,
+          location: productForm.location,
+        });
+        Alert.alert('Saved', 'Hostel item updated.');
+      } else if (modalMode === 'add') {
+        const qty = parseInt(productForm.quantity, 10);
+        if (!productForm.name.trim() || isNaN(qty) || qty < 0) {
+          Alert.alert('Validation Error', 'Valid item name and non-negative stock quantity required.');
+          return;
+        }
+        await apiService.createHostelProduct({
+          ...productForm,
+          name: productForm.name.trim(),
+          quantity: qty,
+          min_quantity: parseInt(productForm.min_quantity, 10) || 5,
+          price: parseFloat(productForm.price) || 0,
+          branch: selectedBranch,
+        });
+        Alert.alert('Added', 'Hostel inventory item created.');
+      }
+      setModalMode(null);
+      setActiveProduct(null);
+      refetchInventory();
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to update hostel inventory.');
+    }
+  };
 
   const {
     selectedBranch,
@@ -180,16 +237,31 @@ export default function HostelInventoryScreen() {
       <View style={styles.actionButtons}>
         <TouchableOpacity
           style={[styles.actionButton, styles.editButton, { backgroundColor: colors.primary }]}
-          onPress={() => console.log('Edit item:', item.id)}
+          onPress={() => {
+            setActiveProduct(item);
+            setProductForm({
+              name: item.name || '',
+              category: item.category || 'Bedding',
+              quantity: String(item.quantity ?? 0),
+              min_quantity: String(item.min_quantity ?? item.minimum_stock ?? 5),
+              price: String(item.price ?? item.unit_price ?? 0),
+              location: item.location || 'Hostel Store',
+            });
+            setModalMode('edit');
+          }}
         >
           <Text style={styles.actionButtonText}>Edit</Text>
         </TouchableOpacity>
         
         <TouchableOpacity
           style={[styles.actionButton, styles.trackButton, { backgroundColor: colors.surface, borderColor: colors.primary }]}
-          onPress={() => console.log('Track item:', item.id)}
+          onPress={() => {
+            setActiveProduct(item);
+            setStockDelta('-1');
+            setModalMode('usage');
+          }}
         >
-          <Text style={[styles.trackButtonText, { color: colors.primary }]}>Track Usage</Text>
+          <Text style={[styles.trackButtonText, { color: colors.primary }]}>Adjust Stock</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -250,6 +322,19 @@ export default function HostelInventoryScreen() {
         </ScrollView>
       </View>
 
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <TouchableOpacity
+          style={{ backgroundColor: colors.primary, paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+          onPress={() => {
+            setActiveProduct(null);
+            setProductForm({ name: '', category: 'Bedding', quantity: '10', min_quantity: '5', price: '100', location: 'Hostel Store' });
+            setModalMode('add');
+          }}
+        >
+          <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 13 }}>+ Add Hostel Item</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Content */}
       {inventoryLoading ? (
         <View style={styles.loadingContainer}>
@@ -295,6 +380,59 @@ export default function HostelInventoryScreen() {
           )}
         </ScrollView>
       )}
+
+      <Modal visible={!!modalMode} transparent={true} animationType="slide" onRequestClose={() => setModalMode(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.textPrimary }}>
+                {modalMode === 'usage' ? `Adjust Stock: ${activeProduct?.name}` : modalMode === 'edit' ? 'Edit Hostel Item' : 'Add Hostel Item'}
+              </Text>
+              <TouchableOpacity onPress={() => setModalMode(null)}>
+                <Text style={{ fontSize: 18, color: colors.primary }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            {modalMode === 'usage' ? (
+              <>
+                <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 8 }}>
+                  Current Stock: {activeProduct?.quantity || 0}. Enter negative to consume (e.g. -2) or positive to restock (e.g. 5).
+                </Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, height: 42, color: colors.textPrimary, marginBottom: 14 }}
+                  value={stockDelta}
+                  onChangeText={setStockDelta}
+                  keyboardType="numbers-and-punctuation"
+                />
+              </>
+            ) : (
+              <>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, height: 40, color: colors.textPrimary, marginBottom: 10 }}
+                  placeholder="Item Name *"
+                  value={productForm.name}
+                  onChangeText={(t) => setProductForm((p) => ({ ...p, name: t }))}
+                />
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, height: 40, color: colors.textPrimary, marginBottom: 10 }}
+                  placeholder="Quantity *"
+                  keyboardType="numeric"
+                  value={productForm.quantity}
+                  onChangeText={(t) => setProductForm((p) => ({ ...p, quantity: t }))}
+                />
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 10, height: 40, color: colors.textPrimary, marginBottom: 14 }}
+                  placeholder="Location"
+                  value={productForm.location}
+                  onChangeText={(t) => setProductForm((p) => ({ ...p, location: t }))}
+                />
+              </>
+            )}
+            <TouchableOpacity style={{ backgroundColor: colors.primary, paddingVertical: 11, borderRadius: 8, alignItems: 'center' }} onPress={handleSaveHostelProduct}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Save</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

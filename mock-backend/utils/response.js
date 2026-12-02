@@ -32,6 +32,46 @@ function formatPaginatedResponse(req, items = [], defaultLimit = 50) {
   };
 }
 
+/**
+ * Enforces organization and branch isolation cleanly across mock controllers.
+ */
+function applyScopeFilter(req, items = [], branchField = 'branch') {
+  let filtered = Array.isArray(items) ? [...items] : [];
+  const orgId = req.user?.organization?.id || req.persona?.organization?.id;
+  const isSuperuser = Boolean(req.user?.is_superuser);
+  const userBranchId = req.user?.branch?.id;
+  const canViewAllBranches = Boolean(req.user?.permissions?.canViewAllBranches);
+
+  if (!isSuperuser && orgId) {
+    filtered = filtered.filter((item) => {
+      const bVal = item[branchField];
+      const bId = bVal && typeof bVal === 'object' ? bVal.id : bVal;
+      const itemOrg = item.organisation !== undefined ? item.organisation : (bId === 3 ? 2 : 1);
+      return itemOrg === orgId;
+    });
+  }
+
+  const queryBranch = req.query?.branch ? parseInt(req.query.branch, 10) : null;
+  if (queryBranch && !isNaN(queryBranch)) {
+    filtered = filtered.filter((item) => {
+      const bVal = item[branchField];
+      if (bVal === undefined || bVal === null) return true;
+      const bId = typeof bVal === 'object' ? bVal.id : bVal;
+      return bId === queryBranch;
+    });
+  } else if (!isSuperuser && !canViewAllBranches && userBranchId) {
+    filtered = filtered.filter((item) => {
+      const bVal = item[branchField];
+      if (bVal === undefined || bVal === null) return true;
+      const bId = typeof bVal === 'object' ? bVal.id : bVal;
+      return bId === userBranchId;
+    });
+  }
+
+  return filtered;
+}
+
 module.exports = {
   formatPaginatedResponse,
+  applyScopeFilter,
 };

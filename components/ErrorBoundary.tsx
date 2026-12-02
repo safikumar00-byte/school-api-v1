@@ -1,7 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
-import { ThemeProvider } from "@react-navigation/native";
 
 interface Props {
   children?: ReactNode;
@@ -63,7 +62,7 @@ class ErrorBoundaryClass extends Component<Props & { colors: any }, State> {
                 { color: this.props.colors.textSecondary },
               ]}
             >
-              We're sorry, but something unexpected happened. Please try again.
+              We&apos;re sorry, but something unexpected happened. Please try again.
             </Text>
             <TouchableOpacity
               style={[
@@ -75,7 +74,7 @@ class ErrorBoundaryClass extends Component<Props & { colors: any }, State> {
               <Text
                 style={[
                   styles.retryButtonText,
-                  { color: this.props.colors.surface },
+                  { color: this.props.colors.onPrimary },
                 ]}
               >
                 Try Again

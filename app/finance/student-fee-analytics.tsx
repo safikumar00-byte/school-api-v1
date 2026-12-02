@@ -7,7 +7,6 @@ import {
   ScrollView,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,8 +17,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
 import { useFeeDashboardAnalytics, useStandards } from '@/hooks/useApi';
-
-const { width } = Dimensions.get('window');
 
 export default function StudentFeeAnalyticsScreen() {
   const { colors } = useTheme();
@@ -91,6 +88,8 @@ export default function StudentFeeAnalyticsScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <TopBar
           title="Fee Analytics"
+          showBack={true}
+          fallbackUrl="/finance/student-fee-list"
           onMenuPress={() => setDrawerVisible(true)}
           onNotificationsPress={() => router.push('/(tabs)/notifications')}
           onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -109,6 +108,8 @@ export default function StudentFeeAnalyticsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Fee Analytics"
+        showBack={true}
+        fallbackUrl="/finance/student-fee-list"
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}

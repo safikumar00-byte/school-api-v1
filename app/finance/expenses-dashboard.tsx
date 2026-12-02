@@ -7,13 +7,14 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import {
   useExpenditureSummary,
   useBranches,
@@ -21,19 +22,6 @@ import {
 } from '@/hooks/useApi';
 
 // Assuming these are defined elsewhere or need to be imported/defined
-// For the sake of this example, let's define them here.
-const screenWidth = Dimensions.get('window').width;
-const chartConfig = {
-  // Define your chart configurations here
-  // Example:
-  backgroundGradientFrom: "#ffffff",
-  backgroundGradientTo: "#ffffff",
-  color: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
-  strokeWidth: 2, // optional, default 3
-  barPercentage: 0.5,
-  useShadowColorFromDataset: false // optional
-};
-
 const getRandomColor = (key: string | number) => {
   const colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4', '#F97316'];
   if (typeof key === 'string') {
@@ -81,20 +69,37 @@ interface ExpenditureSummary {
 }
 
 export default function ExpensesDashboardScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const chartConfig = useMemo(
+    () => ({
+      backgroundGradientFrom: colors.surface,
+      backgroundGradientTo: colors.surface,
+      color: (opacity = 1) =>
+        isDark ? `rgba(249, 250, 251, ${opacity})` : `rgba(17, 24, 39, ${opacity})`,
+      strokeWidth: 2,
+      barPercentage: 0.5,
+      useShadowColorFromDataset: false,
+    }),
+    [colors.surface, isDark]
+  );
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [activeTimeFilter, setActiveTimeFilter] = useState<'today' | 'week' | 'month' | 'year'>('month');
 
-  // Filter states
-  const [selectedBranch, setSelectedBranch] = useState<number>(1);
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState<number>(1);
+  // Global filter states
+  const {
+    selectedBranch,
+    selectedAcademicYear,
+    setSelectedBranch,
+    setSelectedAcademicYear,
+    branches,
+    academicYears,
+  } = useGlobalFilters();
 
   // Fetch data
-  const { data: expenseSummary, loading: expenseLoading, refetch: refetchExpenses } = useExpenditureSummary(selectedBranch, selectedAcademicYear);
-  const { data: branches } = useBranches({ is_active: true });
-  const { data: academicYears } = useAcademicYears({ is_active: true });
+  const { data: expenseSummary, loading: expenseLoading, refetch: refetchExpenses } = useExpenditureSummary(selectedBranch || 1, selectedAcademicYear || 1);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -312,7 +317,7 @@ export default function ExpensesDashboardScreen() {
         <View style={styles.chartContainer}>
           <PieChart
             data={chartData}
-            width={screenWidth - 80}
+            width={Math.min(screenWidth - 64, 520)}
             height={200}
             chartConfig={chartConfig}
             accessor="population"
@@ -341,7 +346,7 @@ export default function ExpensesDashboardScreen() {
   const renderBarChart = () => {
     if (!expenseSummary?.salary_by_month) return null;
 
-    const maxAmount = Math.max(...expenseSummary.salary_by_month.map(item => item.total));
+    const maxAmount = Math.max(...expenseSummary.salary_by_month.map((item: any) => item.total));
 
     return (
       <View style={[styles.chartContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -350,7 +355,7 @@ export default function ExpensesDashboardScreen() {
         </Text>
 
         <View style={styles.barChart}>
-          {expenseSummary.salary_by_month.map((item, index) => {
+          {expenseSummary.salary_by_month.map((item: any, index: number) => {
             const barHeight = (item.total / maxAmount) * 150;
 
             return (
@@ -589,7 +594,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   summaryCard: {
-    width: (screenWidth - 44) / 2,
+    width: '48%',
+    minWidth: 145,
+    flexGrow: 1,
     padding: 16,
     borderRadius: 12,
     borderWidth: 1,
@@ -652,6 +659,10 @@ const styles = StyleSheet.create({
   },
   pieChartLegend: {
     width: '100%',
+  },
+  legendContainer: {
+    paddingHorizontal: 16,
+    marginTop: 10,
   },
   legendItem: {
     flexDirection: 'row',
@@ -720,35 +731,6 @@ const styles = StyleSheet.create({
   chartWrapper: {
     marginBottom: 20,
     paddingHorizontal: 10,
-  },
-  chartTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 10,
-    textAlign: 'center',
-  },
-  chartContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  legendContainer: {
-    paddingHorizontal: 16,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  legendColor: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    marginRight: 8,
-  },
-  legendText: {
-    fontSize: 12,
-    flex: 1,
   },
   // Added for empty chart state
   emptyChart: {

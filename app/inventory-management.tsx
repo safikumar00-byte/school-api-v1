@@ -17,9 +17,11 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
+import { EmptyState } from '@/components/EmptyState';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useInventory, useInventoryTypes } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface InventoryItem {
   id: number;
@@ -58,17 +60,30 @@ export default function InventoryManagementScreen() {
   const [selectedCondition, setSelectedCondition] = useState<string | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
-  const [selectedBranch, setSelectedBranch] = useState<number | null>(null);
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState<number | null>(null);
-
 
   // Global filters
   const {
+    selectedBranch,
+    selectedAcademicYear,
     branches,
     academicYears,
     branchesLoading,
-    academicYearsLoading
+    academicYearsLoading,
+    setSelectedBranch,
+    setSelectedAcademicYear,
   } = useGlobalFilters();
+
+  const handleResetFilters = () => {
+    setSelectedCategory(null);
+    setSelectedCondition(null);
+    setSelectedStatus(null);
+  };
+
+  const hasActiveFilters = Boolean(
+    selectedCategory !== null ||
+    selectedCondition !== null ||
+    selectedStatus !== null
+  );
 
   // Fetch data
   const { data: categories = [], loading: categoriesLoading } = useInventoryTypes();
@@ -170,10 +185,12 @@ export default function InventoryManagementScreen() {
   };
 
   const getConditionLabel = (condition: string) => {
+    if (!condition) return 'Good';
     return condition.charAt(0).toUpperCase() + condition.slice(1);
   };
 
   const getStatusLabel = (status: string) => {
+    if (!status) return 'Available';
     return status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
   };
 
@@ -195,8 +212,30 @@ export default function InventoryManagementScreen() {
     refetchInventory();
   };
 
-  const handleItemPress = (item: InventoryItem) => {
+  const handleItemPress = (item: any) => {
     setSelectedItem(item);
+    Alert.alert(
+      item.name || 'Asset Details',
+      `Category: ${item.inventory_type?.name || item.category?.name || 'General'}\nQuantity: ${item.quantity ?? 'N/A'}\nLocation: ${item.location || 'Central Store'}\nCondition: ${getConditionLabel(item.condition)}\nStatus: ${getStatusLabel(item.status)}`,
+      [
+        { text: 'Close', style: 'cancel' },
+        ...(user && (user.role?.toLowerCase() === 'admin' || user.is_superuser)
+          ? [
+              {
+                text: 'Mark Available',
+                onPress: async () => {
+                  try {
+                    await apiService.updateInventory(item.id, { status: 'Available' });
+                    refetchInventory();
+                  } catch {
+                    Alert.alert('Error', 'Failed to update asset status.');
+                  }
+                },
+              },
+            ]
+          : []),
+      ]
+    );
   };
 
   // Get selected values for dropdowns
@@ -212,7 +251,7 @@ export default function InventoryManagementScreen() {
     return entry ? parseInt(entry[0]) : 0;
   };
 
-  const renderInventoryCard = ({ item }: { item: InventoryItem }) => (
+  const renderInventoryCard = ({ item }: { item: any }) => (
     <TouchableOpacity
       style={[styles.inventoryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
       onPress={() => handleItemPress(item)}
@@ -222,22 +261,28 @@ export default function InventoryManagementScreen() {
           {item.name || 'Unnamed Item'}
         </Text>
         <View style={styles.statusContainer}>
-          <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
-            <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-              {getStatusLabel(item.status)}
+          <View style={[styles.statusBadge, { backgroundColor: getStatusColor((item.status || 'available').toLowerCase()) + '20' }]}>
+            <Text style={[styles.statusText, { color: getStatusColor((item.status || 'available').toLowerCase()) }]}>
+              {getStatusLabel(item.status || 'available')}
             </Text>
           </View>
-          <View style={[styles.conditionBadge, { backgroundColor: getConditionColor(item.condition) + '20' }]}>
-            <Text style={[styles.conditionText, { color: getConditionColor(item.condition) }]}>
-              {getConditionLabel(item.condition)}
+          <View style={[styles.conditionBadge, { backgroundColor: getConditionColor(item.condition || 'good') + '20' }]}>
+            <Text style={[styles.conditionText, { color: getConditionColor(item.condition || 'good') }]}>
+              {getConditionLabel(item.condition || 'good')}
             </Text>
           </View>
         </View>
       </View>
 
       <Text style={[styles.category, { color: colors.primary }]}>
-        {item.category?.name || 'Uncategorized'}
+        {item.category?.name || item.inventory_type?.name || 'Uncategorized'}
       </Text>
+
+      {item.quantity !== undefined && (
+        <Text style={[styles.detailText, { color: colors.textSecondary, marginBottom: 4 }]}>
+          Total Stock: {item.quantity} units
+        </Text>
+      )}
 
       {item.brand && (
         <Text style={[styles.brandModel, { color: colors.textSecondary }]}>
@@ -296,14 +341,13 @@ export default function InventoryManagementScreen() {
   );
 
   const renderEmptyState = () => (
-    <View style={styles.emptyState}>
-      <Text style={[styles.emptyStateTitle, { color: colors.textPrimary }]}>
-        No Inventory Items Found
-      </Text>
-      <Text style={[styles.emptyStateText, { color: colors.textSecondary }]}>
-        There are no inventory items matching your current filters.
-      </Text>
-    </View>
+    <EmptyState
+      icon="📦"
+      title="No Inventory Items Found"
+      description={hasActiveFilters ? "No inventory items match your current filters." : "There are no inventory items registered for this branch."}
+      actionText={hasActiveFilters ? "Reset Filters" : undefined}
+      onAction={hasActiveFilters ? handleResetFilters : undefined}
+    />
   );
 
   const renderErrorState = () => (
@@ -331,7 +375,7 @@ export default function InventoryManagementScreen() {
         <TopBar
           title="Inventory Management"
           onMenuPress={() => setDrawerVisible(true)}
-          onNotificationsPress={() => router.push('/notifications')}
+          onNotificationsPress={() => router.push('/(tabs)/notifications')}
         />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -349,7 +393,7 @@ export default function InventoryManagementScreen() {
       <TopBar
         title="Inventory Management"
         onMenuPress={() => setDrawerVisible(true)}
-        onNotificationsPress={() => router.push('/notifications')}
+        onNotificationsPress={() => router.push('/(tabs)/notifications')}
       />
 
       {/* Global Filters */}
@@ -400,6 +444,15 @@ export default function InventoryManagementScreen() {
               onValueChange={(value) => setSelectedStatus(statusMapping[value])}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                onPress={handleResetFilters}
+                style={[styles.resetButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>↺ Reset</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -460,6 +513,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginRight: 8,
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignSelf: 'center',
+    marginLeft: 8,
+  },
+  resetButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   content: {
     flex: 1,

@@ -21,5 +21,6 @@ router.get('/support-queries/', commController.getSupportQueries);
 router.post('/query/', commController.createSupportQuery);
 router.post('/support-queries/', commController.createSupportQuery);
 router.patch('/query/:id/', commController.updateSupportQuery);
+router.patch('/support-queries/:id/', commController.updateSupportQuery);
 
 module.exports = router;

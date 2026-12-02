@@ -24,6 +24,7 @@ import {
   useInventoryTracking,
   useStandards
 } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface StationaryItem {
   id: number;
@@ -99,26 +100,46 @@ export default function StationeryScreen() {
 
   const handleAdd = useCallback(async () => {
     try {
+      if (!formData.name.trim()) {
+        Alert.alert('Validation Error', 'Please enter stationery item name.');
+        return;
+      }
+      await apiService.createStationaryType({
+        name: formData.name.trim(),
+        description: formData.description.trim(),
+        is_active: true,
+        branch: selectedBranch || 1,
+        academic_year: selectedAcademicYear || 1,
+      });
       setAddModalVisible(false);
       setFormData({ name: '', description: '', quantity: '', price: '' });
       refetchTypes();
       Alert.alert('Success', 'Stationery item added successfully');
-    } catch (error) {
-      Alert.alert('Error', 'Failed to add stationery item');
+    } catch (error: any) {
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to add stationery item');
     }
-  }, [formData, refetchTypes]);
+  }, [formData, selectedBranch, selectedAcademicYear, refetchTypes]);
 
   const handleEdit = useCallback(async () => {
+    if (!selectedItem) return;
     try {
+      if (!formData.name.trim()) {
+        Alert.alert('Validation Error', 'Please enter stationery item name.');
+        return;
+      }
+      await apiService.updateStationaryType(selectedItem.id, {
+        name: formData.name.trim(),
+        description: formData.description.trim(),
+      });
       setEditModalVisible(false);
       setSelectedItem(null);
       setFormData({ name: '', description: '', quantity: '', price: '' });
       refetchTypes();
       Alert.alert('Success', 'Stationery item updated successfully');
-    } catch (error) {
-      Alert.alert('Error', 'Failed to update stationery item');
+    } catch (error: any) {
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to update stationery item');
     }
-  }, [formData, refetchTypes]);
+  }, [formData, selectedItem, refetchTypes]);
 
   const handleDelete = useCallback((item: StationaryItem) => {
     Alert.alert(
@@ -131,6 +152,7 @@ export default function StationeryScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
+              await apiService.deleteStationaryType(item.id);
               refetchTypes();
               Alert.alert('Success', 'Stationery item deleted successfully');
             } catch (error) {

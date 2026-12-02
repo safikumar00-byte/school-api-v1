@@ -1,129 +1,75 @@
 import { useState, useEffect, useCallback } from "react";
-import { apiService } from "@/api/apiService";
-import { useQuery } from "@tanstack/react-query"; // Assuming useQuery is from react-query
-
-
+import { apiService, extractArrayData } from "@/api/apiService";
+import { fetchWithOfflineFallback, getFriendlyErrorMessage } from "@/api/offlineCache";
 
 export function useAnnouncements(params?: any) {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [hasInitialized, setHasInitialized] = useState(false);
-  
+  const [isCached, setIsCached] = useState(false);
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
+
+  const paramsKey = JSON.stringify(params || {});
 
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const response = await apiService.getAnnouncements(params);
-      setData(response.results || []);
-      setHasInitialized(true);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to fetch announcements",
+      const result = await fetchWithOfflineFallback(
+        `announcements:${paramsKey}`,
+        () => apiService.getAnnouncements(params)
       );
+      setData(result.data?.results || []);
+      setIsCached(result.isCached);
+      setCachedAt(result.cachedAt);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Failed to fetch announcements"));
       console.error("Error fetching announcements:", err);
     } finally {
       setLoading(false);
     }
-  }, [JSON.stringify(params)]); // Added JSON.stringify for dependency
+  }, [paramsKey]);
 
   useEffect(() => {
-    if (!hasInitialized) {
-      fetchData();
-    }
-  }, [fetchData, hasInitialized]);
+    fetchData();
+  }, [fetchData]);
 
-  return { data, loading, error, refetch: fetchData };
+  return { data, loading, error, isCached, cachedAt, refetch: fetchData };
 }
 
 export function useEvents(params?: any) {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [hasInitialized, setHasInitialized] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const [isBlocked, setIsBlocked] = useState(false);
+  const [isCached, setIsCached] = useState(false);
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
 
-  const fetchData = useCallback(
-    async (isRetry = false) => {
-      // Circuit breaker: stop trying after 3 failures
-      if (isBlocked && retryCount >= 3) {
-        setError(
-          "Events service temporarily unavailable. Please try again later.",
-        );
-        setLoading(false);
-        return;
-      }
+  const paramsKey = JSON.stringify(params || {});
 
-      try {
-        setLoading(true);
-        setError(null);
-
-        const response = await apiService.getEvents();
-        setData(response.results || []);
-
-        setHasInitialized(true);
-        setRetryCount(0); // Reset retry count on success
-        setIsBlocked(false);
-      } catch (err: unknown) {
-        let errorMessage = "Failed to fetch events";
-
-        if (err && typeof err === "object") {
-          const axiosError = err as any;
-          if (axiosError.response) {
-            const status = axiosError.response.status;
-            if (status === 500) {
-              errorMessage =
-                "Events service is temporarily down. Please try again later.";
-              setIsBlocked(true); // Block further requests on 500 errors
-            } else if (status === 502 || status === 503) {
-              errorMessage =
-                "Server temporarily unavailable. Please try again later.";
-            } else if (status === 400) {
-              errorMessage = "Invalid request parameters.";
-            } else {
-              errorMessage = `Server error (${status}). Please try again.`;
-            }
-          } else if (axiosError.code === "ECONNABORTED") {
-            errorMessage = "Request timed out. Please check your connection.";
-          } else {
-            errorMessage = axiosError.message || "Network error occurred.";
-          }
-        }
-
-        setError(errorMessage);
-        console.error("Error fetching events:", err);
-
-        // Don't increment retry count on 500 errors since we're blocking
-        if (!isBlocked) {
-          const newRetryCount = retryCount + 1;
-          setRetryCount(newRetryCount);
-          if (newRetryCount >= 3) {
-            setIsBlocked(true);
-          }
-        }
-      } finally {
-        setLoading(false);
-      }
-    },
-    [JSON.stringify(params), retryCount, isBlocked],
-  );
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const result = await fetchWithOfflineFallback(
+        `events:${paramsKey}`,
+        () => apiService.getEvents(params)
+      );
+      setData(result.data?.results || []);
+      setIsCached(result.isCached);
+      setCachedAt(result.cachedAt);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, "Failed to fetch events"));
+      console.error("Error fetching events:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [paramsKey]);
 
   useEffect(() => {
-    if (!hasInitialized && !isBlocked) {
-      fetchData();
-    }
-  }, [fetchData, hasInitialized, isBlocked]);
-
-  const manualRefetch = useCallback(() => {
-    setIsBlocked(false);
-    setRetryCount(0);
-    setHasInitialized(false);
-    fetchData(true);
+    fetchData();
   }, [fetchData]);
 
-  return { data, loading, error, refetch: manualRefetch };
+  return { data, loading, error, isCached, cachedAt, refetch: fetchData };
 }
 
 // Student Marks Analytics / Dashboard
@@ -324,11 +270,16 @@ export function useAnnualLeaveQuotas(userId?: number) {
   return { data, loading, error, refetch: fetchData };
 }
 
-export function useAcademicYears(params?: any) {
-  const [data, setData] = useState<any[]>([]); const [loading, setLoading] = useState(true);
+export function useAcademicYears(params?: any, enabled: boolean = true) {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
@@ -342,7 +293,7 @@ export function useAcademicYears(params?: any) {
     } finally {
       setLoading(false);
     }
-  }, [JSON.stringify(params)]); // Added JSON.stringify for dependency
+  }, [JSON.stringify(params), enabled]); // Added JSON.stringify for dependency
 
   useEffect(() => {
     fetchData();
@@ -379,12 +330,16 @@ export function useDepartments(params?: any) {
   return { data, loading, error, refetch: fetchData };
 }
 
-export function useBranches(params?: any) {
+export function useBranches(params?: any, enabled: boolean = true) {
   const [data, setData] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
@@ -396,7 +351,7 @@ export function useBranches(params?: any) {
     } finally {
       setLoading(false);
     }
-  }, [JSON.stringify(params)]); // Added JSON.stringify for dependency
+  }, [JSON.stringify(params), enabled]); // Added JSON.stringify for dependency
 
   useEffect(() => {
     fetchData();
@@ -2312,24 +2267,29 @@ export const useNotifications = (params?: Record<string, any>) => {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isCached, setIsCached] = useState(false);
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
+
+  const paramsKey = JSON.stringify(params || {});
 
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const response = await apiService.getNotifications(params);
-      setData(response.results || []);
+      const result = await fetchWithOfflineFallback(
+        `notifications:${paramsKey}`,
+        () => apiService.getNotifications(params)
+      );
+      setData(result.data?.results || []);
+      setIsCached(result.isCached);
+      setCachedAt(result.cachedAt);
     } catch (err: any) {
       console.error("Notifications fetch error:", err);
-      setError(
-        err.response?.data?.message ||
-        err.message ||
-        "Failed to fetch notifications",
-      );
+      setError(getFriendlyErrorMessage(err, "Failed to fetch notifications"));
     } finally {
       setLoading(false);
     }
-  }, [JSON.stringify(params)]);
+  }, [paramsKey]);
 
   useEffect(() => {
     fetchData();
@@ -2339,7 +2299,7 @@ export const useNotifications = (params?: Record<string, any>) => {
     fetchData();
   }, [fetchData]);
 
-  return { data, loading, error, refetch };
+  return { data, loading, error, isCached, cachedAt, refetch };
 };
 
 export const useNotificationTypes = () => {
@@ -2351,7 +2311,7 @@ export const useNotificationTypes = () => {
     try {
       setLoading(true);
       setError(null);
-      const response = await apiService.getNotifications();
+      const response = await apiService.getNotificationTypes();
       setData(response || {});
     } catch (err: any) {
       console.error("Notification types fetch error:", err);
@@ -2374,4 +2334,528 @@ export const useNotificationTypes = () => {
   }, [fetchData]);
 
   return { data, loading, error, refetch };
+};
+
+
+// Restored Step 5-7 Finance, Academics & Hostel Hooks
+export const useInvoices = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getInvoices(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch invoices");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useExpenseClaims = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getExpenseClaims(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch expense claims");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useWalletBalance = () => {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getWalletBalance();
+      setData(response || null);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch wallet balance");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useWalletTransactions = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getWalletTransactions(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch wallet transactions");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const usePayrollRecords = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getPayrollRecords(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch payroll records");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useIncomeRecords = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getIncomeRecords(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch income records");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useMoneyRequests = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getMoneyRequests(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch money requests");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useAcademicClasses = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getAcademicClasses(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch academic classes");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useClassrooms = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getClassrooms(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch classrooms");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useOnlineClasses = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getOnlineClasses(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch online classes");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useQuestions = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getQuestions(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch questions");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useStudentPerformance = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getStudentPerformance(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch student performance");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useTeacherPerformance = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getTeacherPerformance(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch teacher performance");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useHostelBeds = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getHostelBeds(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch hostel beds");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useHostelStudents = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getHostelStudents(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch hostel students");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+  useEffect(() => { fetchData(); }, [fetchData]);
+  return { data, loading, error, refetch: fetchData };
+};
+
+// Step 8: Notifications Preferences & Campus-Life Hooks
+export const useNotificationPreferences = () => {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getNotificationPreferences();
+      setData(response || null);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch notification preferences");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useFoodCourtMenu = () => {
+  const [data, setData] = useState<{ categories: string[]; menu: any[] }>({ categories: [], menu: [] });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getFoodCourtMenu();
+      setData({
+        categories: Array.isArray(response?.categories) ? response.categories : [],
+        menu: Array.isArray(response?.menu) ? response.menu : [],
+      });
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch food court menu");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useFoodCourtOrders = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getFoodCourtOrders(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch food court orders");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useSportsData = () => {
+  const [teams, setTeams] = useState<any[]>([]);
+  const [matches, setMatches] = useState<any[]>([]);
+  const [recommendations, setRecommendations] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const [teamsRes, matchesRes, recRes] = await Promise.all([
+        apiService.getSportsTeams(),
+        apiService.getSportsMatches(),
+        apiService.getSportsRecommendations(),
+      ]);
+      setTeams(extractArrayData(teamsRes));
+      setMatches(extractArrayData(matchesRes));
+      setRecommendations(extractArrayData(recRes));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch sports data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { teams, matches, recommendations, loading, error, refetch: fetchData };
+};
+
+export const useLibraryResources = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getLibraryResources(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch library resources");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useECourses = (params: any = {}) => {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getECourses(params);
+      setData(extractArrayData(response));
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch e-courses");
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(params)]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useRewards = () => {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await apiService.getRewards();
+      setData(response || null);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch rewards");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { data, loading, error, refetch: fetchData };
+};
+
+export const useExplore = (query?: string) => {
+  const [data, setData] = useState<{ trending: any[]; recommendations: any[]; searchResults: any[] }>({
+    trending: [],
+    recommendations: [],
+    searchResults: [],
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = query?.trim()
+        ? await apiService.searchExplore(query.trim())
+        : await apiService.getExploreTrending();
+      setData({
+        trending: Array.isArray(response?.trending) ? response.trending : [],
+        recommendations: Array.isArray(response?.recommendations) ? response.recommendations : [],
+        searchResults: Array.isArray(response?.searchResults) ? response.searchResults : [],
+      });
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || "Failed to fetch explore feed");
+    } finally {
+      setLoading(false);
+    }
+  }, [query]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  return { data, loading, error, refetch: fetchData };
 };

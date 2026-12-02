@@ -16,7 +16,7 @@ router.get('/attendance-analytics/', attendanceController.getAttendanceAnalytics
 router.get('/class-attendance/', attendanceController.getClassAttendance);
 router.post('/class-attendance/', attendanceController.createAttendance);
 router.get('/staff-attendance/', attendanceController.getStaffAttendance);
-router.post('/staff-attendance/', attendanceController.createAttendance);
+router.post('/staff-attendance/', attendanceController.createStaffAttendance);
 
 // Bulk
 router.post('/bulk-attendance/bulk-create/', attendanceController.bulkCreateAttendance);

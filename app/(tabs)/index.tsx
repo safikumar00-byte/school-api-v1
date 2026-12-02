@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,11 +18,10 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { GlobalFilters } from '@/components/GlobalFilters';
 import { OverviewCard } from '@/components/OverviewCard';
-import { QuickActionButton } from '@/components/QuickActionButton';
-import { RecentActivityItem } from '@/components/RecentActivityItem';
-import { EventItem } from '@/components/EventItem';
+import { SkeletonDashboard } from '@/components/loading';
 import {
   useEvents,
+  useAnnouncements,
   useNotifications,
   useAttendanceDashboard,
   useFeeDashboardAnalytics,
@@ -32,19 +31,12 @@ import {
 } from '@/hooks/useApi';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
-const { width } = Dimensions.get('window');
-
-interface QuickActionButtonProps {
-  title?: string;
-  icon?: string;
-  color?: string;
-  key?: string;
-  onPress: () => void;
-}
-
 
 export default function DashboardScreen() {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 900;
+  const cardWidth = isWide ? (width - 80) / 4 : (width - 44) / 2;
   const { user } = useAuth();
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -62,15 +54,18 @@ export default function DashboardScreen() {
   }), [selectedBranch, selectedAcademicYear]);
 
   // API hooks
-  const { data: events, loading: eventsLoading, refetch: refetchEvents } = useEvents({
+  const { data: events, loading: eventsLoading, isCached: eventsCached, refetch: refetchEvents } = useEvents({
     ...apiParams,
     ordering: '-start_date',
     limit: 3,
   });
 
-  // console.log(events);
+  const { data: announcements, loading: announcementsLoading, isCached: announcementsCached, refetch: refetchAnnouncements } = useAnnouncements({
+    ...apiParams,
+    limit: 3,
+  });
 
-  const { data: notifications, loading: notificationsLoading, refetch: refetchNotifications } = useNotifications({
+  const { data: notifications, loading: notificationsLoading, isCached: notificationsCached, refetch: refetchNotifications } = useNotifications({
     ...apiParams,
     ordering: '-created',
     limit: 5,
@@ -96,6 +91,7 @@ export default function DashboardScreen() {
     setRefreshing(true);
     await Promise.all([
       refetchEvents(),
+      refetchAnnouncements(),
       refetchNotifications(),
       refetchAttendance(),
       refetchFees(),
@@ -127,6 +123,22 @@ export default function DashboardScreen() {
     return '🌙 Good Evening';
   };
 
+  const safeEvents = Array.isArray(events)
+    ? events
+    : (Array.isArray((events as any)?.results) ? (events as any).results : []);
+  const safeAnnouncements = Array.isArray(announcements)
+    ? announcements
+    : (Array.isArray((announcements as any)?.results) ? (announcements as any).results : []);
+  const safeNotifications = Array.isArray(notifications)
+    ? notifications
+    : (Array.isArray((notifications as any)?.results) ? (notifications as any).results : []);
+  const safeTasks = Array.isArray(tasks)
+    ? tasks
+    : (Array.isArray((tasks as any)?.results) ? (tasks as any).results : []);
+  const safeLeaveRequests = Array.isArray(leaveRequests)
+    ? leaveRequests
+    : (Array.isArray((leaveRequests as any)?.results) ? (leaveRequests as any).results : []);
+
   const overviewCards = [
     {
       title: 'Attendance',
@@ -138,7 +150,7 @@ export default function DashboardScreen() {
     },
     {
       title: 'Events',
-      value: eventsLoading ? '...' : (events?.length?.toString() || '0'),
+      value: eventsLoading ? '...' : safeEvents.length.toString(),
       subtitle: eventsLoading ? 'Loading...' : 'Upcoming events',
       color: '#2196F3',
       icon: '📅',
@@ -146,7 +158,7 @@ export default function DashboardScreen() {
     },
     {
       title: 'Tasks',
-      value: tasksLoading ? '...' : (tasks?.length?.toString() || '0'),
+      value: tasksLoading ? '...' : safeTasks.length.toString(),
       subtitle: tasksLoading ? 'Loading...' : 'Pending tasks',
       color: '#FF9800',
       icon: '📝',
@@ -154,7 +166,7 @@ export default function DashboardScreen() {
     },
     {
       title: 'Notifications',
-      value: notificationsLoading ? '...' : (notifications?.length?.toString() || '0'),
+      value: notificationsLoading ? '...' : safeNotifications.length.toString(),
       subtitle: notificationsLoading ? 'Loading...' : 'Recent updates',
       color: '#9C27B0',
       icon: '🔔',
@@ -223,24 +235,28 @@ export default function DashboardScreen() {
     },
   ];
 
-  const recentActivities = [
-    ...(notifications || []).slice(0, 3).map(notification => ({
+  const recentActivities = useMemo(() => [
+    ...safeNotifications.slice(0, 3).map((notification: any) => ({
       id: `notification-${notification.id}`,
-      user: notification.created_by ? `${notification.created_by.first_name} ${notification.created_by.last_name}`.trim() : 'System',
+      user: notification.created_by
+        ? (notification.created_by.first_name ? `${notification.created_by.first_name} ${notification.created_by.last_name || ''}`.trim() : (notification.created_by.name || 'System'))
+        : 'System',
       action: notification.notification_sub_type || 'created',
-      target: notification.title,
+      target: notification.title || 'Notification',
       timestamp: formatDate(notification.created),
       icon: '🔔',
     })),
-    ...(tasks || []).slice(0, 2).map(task => ({
+    ...safeTasks.slice(0, 2).map((task: any) => ({
       id: `task-${task.id}`,
-      user: task.created_by ? `${task.created_by.first_name} ${task.created_by.last_name}`.trim() : 'System',
+      user: task.created_by
+        ? (task.created_by.first_name ? `${task.created_by.first_name} ${task.created_by.last_name || ''}`.trim() : (task.created_by.name || 'System'))
+        : 'System',
       action: 'assigned',
-      target: task.title,
+      target: task.title || 'Task',
       timestamp: formatDate(task.created),
       icon: '📋',
     })),
-  ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  ].sort((a, b) => (new Date(b.timestamp).getTime() || 0) - (new Date(a.timestamp).getTime() || 0)), [safeNotifications, safeTasks]);
 
   // console.log('recentActivities', recentActivities);
 
@@ -260,6 +276,9 @@ export default function DashboardScreen() {
 
       <GlobalFilters />
 
+      {attendanceLoading && eventsLoading && feeLoading && !refreshing ? (
+        <SkeletonDashboard />
+      ) : (
       <ScrollView
         style={styles.content}
         refreshControl={
@@ -271,13 +290,22 @@ export default function DashboardScreen() {
           />
         }
       >
+        {/* Cached Read-Only Data Notice */}
+        {(eventsCached || announcementsCached || notificationsCached) && (
+          <View style={{ marginHorizontal: 16, marginTop: 12, padding: 10, borderRadius: 8, backgroundColor: colors.statusWarningBg, borderWidth: 1, borderColor: colors.warning }}>
+            <Text style={{ color: colors.warning, fontSize: 12, fontWeight: '600' }}>
+              Displaying previously saved read-only data while offline. Pull down to refresh when reconnected.
+            </Text>
+          </View>
+        )}
+
         {/* Greeting Section */}
         <View style={[styles.greetingContainer, { backgroundColor: colors.surface }]}>
           <Text style={[styles.greetingText, { color: colors.textPrimary }]}>
             {getGreeting()}, {user?.email?.split('@')[0] || 'User'}! 👋
           </Text>
           <Text style={[styles.greetingSubtext, { color: colors.textSecondary }]}>
-            Here's your daily overview
+            Here&apos;s your daily overview
           </Text>
         </View>
 
@@ -286,7 +314,7 @@ export default function DashboardScreen() {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Overview</Text>
           <View style={styles.overviewGrid}>
             {overviewCards.map((card, index) => (
-              <View key={index} style={styles.overviewCardWrapper}>
+              <View key={index} style={[styles.overviewCardWrapper, { width: cardWidth }]}>
                 <OverviewCard {...card} />
               </View>
             ))}
@@ -308,7 +336,7 @@ export default function DashboardScreen() {
                   activeOpacity={0.7}
                 >
                   {/* get material icon here */}
-                  <MaterialIcons name={icon} size={24} color={colors.primary} />
+                  <MaterialIcons name={icon as any} size={24} color={colors.primary} />
                   <Text style={[styles.quickActionButtontitle, { color: colors.textPrimary }]}>{title}</Text>
                 </TouchableOpacity>
               </View>
@@ -328,20 +356,21 @@ export default function DashboardScreen() {
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={colors.primary} />
             </View>
-          ) : events && events.length > 0 ? (
+          ) : safeEvents.length > 0 ? (
             <View style={styles.eventsList}>
-              {events.slice(0, 3).map((event, index) => (
+              {safeEvents.slice(0, 3).map((event: any, index: number) => (
                 <TouchableOpacity
                   key={index}
                   style={[styles.eventContainer, { backgroundColor: colors.card, borderColor: colors.border }]}
                   activeOpacity={0.7}
+                  onPress={() => router.push('/(tabs)/events')}
                   accessibilityRole="button"
-                  accessibilityLabel={`Event: ${event.name}, starting at ${event.created}, ending at ${event.end_date}`}
+                  accessibilityLabel={`Event: ${event.title || event.name}, starting at ${event.start_date || event.created}, ending at ${event.end_date}`}
                 >
 
                   <View style={styles.content}>
                     <Text style={[styles.title, { color: colors.textPrimary }]}>
-                      {event.name}
+                      {event.title || event.name}
                     </Text>
                     <Text style={[styles.type, { color: colors.textSecondary }]}>
                       Ends: {formatDate(event.end_date)}
@@ -349,12 +378,12 @@ export default function DashboardScreen() {
                   </View>
                   <View style={styles.timeContainer}>
                     <Text style={[styles.time, { color: colors.primary }]}>
-                      📅 {formatDate(event.created)}
+                      📅 {formatDate(event.start_date || event.created)}
                     </Text>
                   </View>
                 </TouchableOpacity>
               ))}
-              {events.length > 7 && (
+              {safeEvents.length > 7 && (
                 <TouchableOpacity onPress={() => router.push('/(tabs)/events')}>
                   <Text style={[styles.viewAllText, { color: colors.primary }]}>View All</Text>
                 </TouchableOpacity>
@@ -364,6 +393,53 @@ export default function DashboardScreen() {
             <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
               <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
                 📅 No upcoming events
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Announcements & Notices */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Announcements & Notices</Text>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/events')}>
+              <Text style={[styles.viewAllText, { color: colors.primary }]}>Notice Board</Text>
+            </TouchableOpacity>
+          </View>
+          {announcementsLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>Loading announcements...</Text>
+            </View>
+          ) : safeAnnouncements.length > 0 ? (
+            <View style={styles.eventsList}>
+              {safeAnnouncements.slice(0, 3).map((notice: any, index: number) => (
+                <TouchableOpacity
+                  key={notice.id || index}
+                  style={[styles.eventContainer, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  activeOpacity={0.7}
+                  onPress={() => router.push('/(tabs)/events')}
+                >
+                  <View style={styles.content}>
+                    <Text style={[styles.title, { color: colors.textPrimary }]}>
+                      📢 {notice.title}
+                    </Text>
+                    <Text numberOfLines={2} style={[styles.type, { color: colors.textSecondary }]}>
+                      {notice.message}
+                    </Text>
+                  </View>
+                  <View style={styles.timeContainer}>
+                    <Text style={[styles.time, { color: colors.primary }]}>
+                      {String(notice.audience || 'all').toUpperCase()}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : (
+            <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                📢 No active announcements
               </Text>
             </View>
           )}
@@ -420,7 +496,7 @@ export default function DashboardScreen() {
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Pending Items</Text>
           <View style={styles.pendingItemsContainer}>
-            {tasks && tasks.length > 0 && (
+            {safeTasks.length > 0 && (
               <TouchableOpacity
                 style={[styles.pendingItem, { backgroundColor: colors.surface, borderLeftColor: '#FF9800' }]}
                 onPress={() => router.push('/tasks/task-list')}
@@ -429,17 +505,17 @@ export default function DashboardScreen() {
                   <Text style={styles.pendingItemIcon}>📋</Text>
                   <View style={styles.pendingItemText}>
                     <Text style={[styles.pendingItemTitle, { color: colors.textPrimary }]}>
-                      {tasks.length} Pending Tasks
+                      {safeTasks.length} Pending Tasks
                     </Text>
                     <Text style={[styles.pendingItemSubtitle, { color: colors.textSecondary }]}>
-                      Latest: {tasks[0]?.title || 'No tasks'}
+                      Latest: {safeTasks[0]?.title || 'No tasks'}
                     </Text>
                   </View>
                 </View>
               </TouchableOpacity>
             )}
 
-            {leaveRequests && leaveRequests.length > 0 && (
+            {safeLeaveRequests.length > 0 && (
               <TouchableOpacity
                 style={[styles.pendingItem, { backgroundColor: colors.surface, borderLeftColor: '#E91E63' }]}
                 onPress={() => router.push('/leave/leave-requests')}
@@ -448,7 +524,7 @@ export default function DashboardScreen() {
                   <Text style={styles.pendingItemIcon}>🏖️</Text>
                   <View style={styles.pendingItemText}>
                     <Text style={[styles.pendingItemTitle, { color: colors.textPrimary }]}>
-                      {leaveRequests.length} Leave Requests
+                      {safeLeaveRequests.length} Leave Requests
                     </Text>
                     <Text style={[styles.pendingItemSubtitle, { color: colors.textSecondary }]}>
                       Awaiting approval
@@ -458,7 +534,7 @@ export default function DashboardScreen() {
               </TouchableOpacity>
             )}
 
-            {(!tasks || tasks.length === 0) && (!leaveRequests || leaveRequests.length === 0) && (
+            {safeTasks.length === 0 && safeLeaveRequests.length === 0 && (
               <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
                   ✅ All caught up! No pending items
@@ -468,6 +544,7 @@ export default function DashboardScreen() {
           </View>
         </View>
       </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -530,7 +607,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -6,
   },
   overviewCardWrapper: {
-    width: width / 2 - 22,
+    width: '48%',
     marginHorizontal: 6,
     marginBottom: 12,
   },

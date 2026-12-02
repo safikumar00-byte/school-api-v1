@@ -12,6 +12,7 @@ import { Button } from "../../components/Button";
 import { InputField } from "../../components/InputField";
 import { validateEmail } from "../../api/auth";
 import { useAuth } from "../../contexts/AuthContext";
+import { useTheme } from "../../contexts/ThemeContext";
 import { useRouter } from "expo-router";
 
 interface OrganisationEmailScreenProps {
@@ -25,6 +26,7 @@ export const OrganisationEmailScreen: React.FC<
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { setBaseUrl } = useAuth();
+  const { colors } = useTheme();
   const router = useRouter();
 
   const isValidEmail = (email: string) => {
@@ -48,7 +50,10 @@ export const OrganisationEmailScreen: React.FC<
 
     try {
       const response = await validateEmail(email);
-      const baseUrl = `https://${response.url}`;
+      const isMock = __DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === "true";
+      const baseUrl = isMock
+        ? (process.env.EXPO_PUBLIC_MOCK_API_URL || "http://localhost:8000")
+        : `https://${response.url}`;
       await setBaseUrl(baseUrl);
 
       if (navigation && navigation.navigate) {
@@ -70,15 +75,15 @@ export const OrganisationEmailScreen: React.FC<
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardView}
       >
         <View style={styles.content}>
           <View style={styles.header}>
-            <Text style={styles.title}>Welcome to VisionariesAI</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>Welcome to VisionariesAI</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Enter your school or organization email to get started
             </Text>
           </View>
@@ -107,7 +112,7 @@ export const OrganisationEmailScreen: React.FC<
           </View>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
               Your email helps us identify your school and connect you to the
               right platform
             </Text>
@@ -121,7 +126,6 @@ export const OrganisationEmailScreen: React.FC<
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   keyboardView: {
     flex: 1,
@@ -130,6 +134,9 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 24,
     justifyContent: "center",
+    maxWidth: 460,
+    width: "100%",
+    alignSelf: "center",
   },
   header: {
     alignItems: "center",

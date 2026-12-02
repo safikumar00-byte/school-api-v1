@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,11 +9,16 @@ import {
   TextInput,
   Modal,
   Alert,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
+import { useTasks, useTaskSubmissions } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 
@@ -33,12 +38,18 @@ interface Task {
 
 export default function MyTasksScreen() {
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canManageTasks = hasPermission('tasks.manage');
+  const canSubmitTasks = hasPermission('tasks.submit') || hasPermission('tasks.own');
+  const { selectedBranch, selectedAcademicYear } = useGlobalFilters();
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'all' | 'todo' | 'in-progress' | 'done'>('all');
   const [showAddModal, setShowAddModal] = useState(false);
   const [showTaskDetail, setShowTaskDetail] = useState<Task | null>(null);
+  const [submissionNotes, setSubmissionNotes] = useState('');
+  const [submissionLink, setSubmissionLink] = useState('');
+  const [submittingWork, setSubmittingWork] = useState(false);
 
   const [newTask, setNewTask] = useState({
     title: '',
@@ -47,60 +58,53 @@ export default function MyTasksScreen() {
     dueDate: '',
   });
 
-  const [tasks, setTasks] = useState<Task[]>([
-    {
-      id: '1',
-      title: 'Review Student Applications',
-      description: 'Review and process new student admission applications for the upcoming semester',
-      status: 'in-progress',
-      priority: 'high',
-      dueDate: '2024-01-20',
-      assignedBy: 'Principal Office',
-      createdDate: '2024-01-15',
-      comments: ['Started review process', 'Need to verify documents'],
-      attachments: ['applications.pdf', 'checklist.xlsx'],
-      tags: ['admissions', 'urgent'],
-    },
-    {
-      id: '2',
-      title: 'Prepare Monthly Report',
-      description: 'Compile monthly performance report for the department',
-      status: 'todo',
-      priority: 'medium',
-      dueDate: '2024-01-25',
-      assignedBy: 'Department Head',
-      createdDate: '2024-01-16',
-      comments: [],
-      attachments: ['template.docx'],
-      tags: ['report', 'monthly'],
-    },
-    {
-      id: '3',
-      title: 'Organize Parent-Teacher Meeting',
-      description: 'Coordinate and schedule parent-teacher meetings for Grade 10',
-      status: 'done',
-      priority: 'medium',
-      dueDate: '2024-01-18',
-      assignedBy: 'Academic Coordinator',
-      createdDate: '2024-01-10',
-      comments: ['All parents contacted', 'Schedule finalized'],
-      attachments: ['meeting_schedule.pdf'],
-      tags: ['meetings', 'grade-10'],
-    },
-    {
-      id: '4',
-      title: 'Update Student Records',
-      description: 'Update and verify student academic records in the system',
-      status: 'todo',
-      priority: 'low',
-      dueDate: '2024-01-30',
-      assignedBy: 'System Admin',
-      createdDate: '2024-01-17',
-      comments: [],
-      attachments: [],
-      tags: ['records', 'maintenance'],
-    },
-  ]);
+  const taskParams = useMemo(() => ({
+    scope: 'own',
+    branch: selectedBranch,
+    academic_year: selectedAcademicYear,
+  }), [selectedBranch, selectedAcademicYear]);
+
+  const { data: apiTasks = [], loading: tasksLoading, refetch: refetchTasks } = useTasks(taskParams);
+  const { data: apiSubmissions = [], refetch: refetchSubmissions } = useTaskSubmissions({
+    branch: selectedBranch,
+    academic_year: selectedAcademicYear,
+  });
+
+  const tasks: Task[] = useMemo(() => {
+    return (Array.isArray(apiTasks) ? apiTasks : []).map((t: any) => {
+      const rawStatus = String(t.status || (t.is_submitted ? 'Completed' : 'Pending')).toLowerCase();
+      const mappedStatus: 'todo' | 'in-progress' | 'done' =
+        rawStatus === 'completed' || rawStatus === 'approved' || t.is_submitted
+          ? 'done'
+          : rawStatus === 'in progress' || rawStatus === 'in review'
+            ? 'in-progress'
+            : 'todo';
+      const rawPriority = String(t.priority || 'medium').toLowerCase();
+      const mappedPriority: 'low' | 'medium' | 'high' =
+        rawPriority === 'high' ? 'high' : rawPriority === 'low' ? 'low' : 'medium';
+
+      const matchingSubs = (Array.isArray(apiSubmissions) ? apiSubmissions : []).filter(
+        (s: any) => s.task_id === t.id || s.task?.id === t.id
+      );
+
+      return {
+        id: String(t.id),
+        title: t.title || 'Untitled Task',
+        description: t.description || '',
+        status: mappedStatus,
+        priority: mappedPriority,
+        dueDate: t.due_date || '',
+        assignedBy: t.created_by?.name || 'Administration',
+        createdDate: t.from_date || '',
+        comments: matchingSubs.map((s: any) => `${s.submitted_by_detail?.name || 'User'}: ${s.submission_notes || s.status}${s.comments ? ` (${s.comments})` : ''}`),
+        attachments: matchingSubs.map((s: any) => s.submission_link).filter(Boolean),
+        tags: [
+          ...(Array.isArray(t.departments) ? t.departments.map((d: any) => d.name) : []),
+          ...(Array.isArray(t.standards) ? t.standards.map((st: any) => st.name) : []),
+        ],
+      };
+    });
+  }, [apiTasks, apiSubmissions]);
 
   const priorities = [
     { value: 'low', label: 'Low', color: '#4CAF50' },
@@ -143,36 +147,77 @@ export default function MyTasksScreen() {
     return diffDays;
   };
 
-  const handleStatusChange = (taskId: string, newStatus: 'todo' | 'in-progress' | 'done') => {
-    setTasks(prev => prev.map(task =>
-      task.id === taskId ? { ...task, status: newStatus } : task
-    ));
+  const handleStatusChange = async (taskId: string, newStatus: 'todo' | 'in-progress' | 'done') => {
+    if (!canManageTasks) {
+      Alert.alert('Permission Info', 'Use Submit Task Response to submit your completed task for review.');
+      return;
+    }
+    const statusMap = {
+      'todo': 'Pending',
+      'in-progress': 'In Progress',
+      'done': 'Completed',
+    };
+    try {
+      await apiService.updateTask(Number(taskId), {
+        status: statusMap[newStatus],
+        is_submitted: newStatus === 'done',
+        submission_task_percentage: newStatus === 'done' ? 100 : newStatus === 'in-progress' ? 50 : 0,
+      });
+      refetchTasks();
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to update task status.');
+    }
   };
 
-  const handleAddTask = () => {
-    if (!newTask.title || !newTask.description || !newTask.dueDate) {
+  const handleAddTask = async () => {
+    if (!newTask.title.trim() || !newTask.description.trim() || !newTask.dueDate) {
       Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
+    try {
+      await apiService.createTask({
+        title: newTask.title.trim(),
+        description: newTask.description.trim(),
+        priority: newTask.priority.charAt(0).toUpperCase() + newTask.priority.slice(1),
+        from_date: new Date().toISOString().split('T')[0],
+        due_date: newTask.dueDate,
+        assigned_to_users: user?.id ? [user.id] : [],
+        branch: selectedBranch,
+        academic_year: selectedAcademicYear,
+      });
+      setNewTask({ title: '', description: '', priority: 'medium', dueDate: '' });
+      setShowAddModal(false);
+      refetchTasks();
+      Alert.alert('Success', 'Task added successfully');
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to add task');
+    }
+  };
 
-    const task: Task = {
-      id: Date.now().toString(),
-      title: newTask.title,
-      description: newTask.description,
-      status: 'todo',
-      priority: newTask.priority,
-      dueDate: newTask.dueDate,
-      assignedBy: 'Self-assigned',
-      createdDate: new Date().toISOString().split('T')[0],
-      comments: [],
-      attachments: [],
-      tags: [],
-    };
-
-    setTasks(prev => [task, ...prev]);
-    setNewTask({ title: '', description: '', priority: 'medium', dueDate: '' });
-    setShowAddModal(false);
-    Alert.alert('Success', 'Task added successfully');
+  const handleSubmitResponse = async () => {
+    if (!showTaskDetail) return;
+    if (!submissionNotes.trim()) {
+      Alert.alert('Validation Error', 'Please enter submission notes before submitting.');
+      return;
+    }
+    try {
+      setSubmittingWork(true);
+      await apiService.createTaskSubmission({
+        task_id: Number(showTaskDetail.id),
+        submission_notes: submissionNotes.trim(),
+        submission_link: submissionLink.trim(),
+      });
+      setSubmissionNotes('');
+      setSubmissionLink('');
+      setShowTaskDetail(null);
+      refetchTasks();
+      refetchSubmissions();
+      Alert.alert('Success', 'Task submission sent for review.');
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to submit task');
+    } finally {
+      setSubmittingWork(false);
+    }
   };
 
   const TaskCard = ({ task }: { task: Task }) => {
@@ -249,7 +294,8 @@ export default function MyTasksScreen() {
         )}
 
         {/* Quick Status Change */}
-        <View style={styles.statusActions}>
+        {canManageTasks && (
+          <View style={styles.statusActions}>
           {task.status !== 'todo' && (
             <TouchableOpacity
               style={[styles.statusButton, { backgroundColor: getStatusColor('todo') }]}
@@ -274,7 +320,8 @@ export default function MyTasksScreen() {
               <Text style={styles.statusButtonText}>Done</Text>
             </TouchableOpacity>
           )}
-        </View>
+          </View>
+        )}
       </TouchableOpacity>
     );
   };
@@ -322,18 +369,27 @@ export default function MyTasksScreen() {
       </View>
 
       {/* Add Task Button */}
-      <View style={styles.addButtonContainer}>
-        <TouchableOpacity
-          style={[styles.addButton, { backgroundColor: colors.primary }]}
-          onPress={() => setShowAddModal(true)}
-        >
-          <Text style={styles.addButtonText}>+ Add New Task</Text>
-        </TouchableOpacity>
-      </View>
+      {canManageTasks && (
+        <View style={styles.addButtonContainer}>
+          <TouchableOpacity
+            style={[styles.addButton, { backgroundColor: colors.primary }]}
+            onPress={() => setShowAddModal(true)}
+          >
+            <Text style={styles.addButtonText}>+ Add New Task</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Tasks List */}
-      <ScrollView style={styles.tasksList}>
-        {filteredTasks.length === 0 ? (
+      <ScrollView
+        style={styles.tasksList}
+        refreshControl={
+          <RefreshControl refreshing={tasksLoading} onRefresh={refetchTasks} colors={[colors.primary]} />
+        }
+      >
+        {tasksLoading && tasks.length === 0 ? (
+          <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 32 }} />
+        ) : filteredTasks.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>📋</Text>
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
@@ -507,6 +563,39 @@ export default function MyTasksScreen() {
                         📎 {attachment}
                       </Text>
                     ))}
+                  </View>
+                )}
+                {canSubmitTasks && showTaskDetail.status !== 'done' && (
+                  <View style={[styles.detailSection, { marginTop: 12 }]}>
+                    <Text style={[styles.detailSectionTitle, { color: colors.textPrimary }]}>
+                      Submit Task Response
+                    </Text>
+                    <TextInput
+                      style={[styles.textArea, { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border }]}
+                      placeholder="Enter response notes or summary..."
+                      placeholderTextColor={colors.textSecondary}
+                      multiline
+                      numberOfLines={3}
+                      value={submissionNotes}
+                      onChangeText={setSubmissionNotes}
+                    />
+                    <TextInput
+                      style={[styles.input, { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border }]}
+                      placeholder="Document or repository link (optional)"
+                      placeholderTextColor={colors.textSecondary}
+                      value={submissionLink}
+                      onChangeText={setSubmissionLink}
+                      autoCapitalize="none"
+                    />
+                    <TouchableOpacity
+                      style={[styles.saveButton, { backgroundColor: '#10B981', marginTop: 4 }]}
+                      onPress={handleSubmitResponse}
+                      disabled={submittingWork}
+                    >
+                      <Text style={styles.saveButtonText}>
+                        {submittingWork ? 'Submitting...' : 'Submit Response'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 )}
               </ScrollView>

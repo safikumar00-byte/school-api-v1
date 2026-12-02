@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,9 +17,7 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
-import { useRooms, useUsers, useHostelVisitors } from '@/hooks/useApi';
-
-const { width: screenWidth } = Dimensions.get('window');
+import { useRooms, useHostelStudents, useHostelVisitors } from '@/hooks/useApi';
 
 interface AnalyticsCard {
   title: string;
@@ -57,13 +54,12 @@ export default function HostelAnalyticsScreen() {
   }), [selectedBranch, selectedAcademicYear, selectedPeriod]);
 
   const { data: rooms = [], loading: roomsLoading } = useRooms(analyticsParams);
-  const { 
-    data: students = [], 
-    loading: studentsLoading 
-  } = useUsers({ 
-    ...analyticsParams, 
-    role: 'student', 
-    is_hostel_student: true 
+  const {
+    data: students = [],
+    loading: studentsLoading
+  } = useHostelStudents({
+    branch: selectedBranch,
+    academic_year: selectedAcademicYear,
   });
   const { data: visitors = [], loading: visitorsLoading } = useHostelVisitors(analyticsParams);
 
@@ -208,8 +204,11 @@ export default function HostelAnalyticsScreen() {
     </View>
   );
 
+  const safeRooms = Array.isArray(rooms) ? rooms : ((rooms as any)?.results || []);
+  const safeVisitors = Array.isArray(visitors) ? visitors : ((visitors as any)?.results || []);
+
   const renderOccupancyChart = () => {
-    const data = rooms.slice(0, 10).map((room: any, index: number) => ({
+    const data = safeRooms.slice(0, 10).map((room: any, index: number) => ({
       name: `Room ${room.room_number}`,
       occupancy: room.capacity > 0 ? (room.occupied / room.capacity * 100) : 0,
       color: room.occupied === room.capacity 
@@ -225,7 +224,7 @@ export default function HostelAnalyticsScreen() {
           Room Occupancy Status
         </Text>
         <View style={styles.chartContent}>
-          {data.map((item, index) => (
+          {data.map((item: any, index: number) => (
             <View key={index} style={styles.chartItem}>
               <Text style={[styles.chartLabel, { color: colors.textPrimary }]}>
                 {item.name}
@@ -257,7 +256,7 @@ export default function HostelAnalyticsScreen() {
         Recent Visitor Activity
       </Text>
       <View style={styles.trendContainer}>
-        {visitors.slice(0, 5).map((visitor: any, index: number) => (
+        {safeVisitors.slice(0, 5).map((visitor: any, index: number) => (
           <View key={index} style={styles.trendItem}>
             <View
               style={[
@@ -292,7 +291,8 @@ export default function HostelAnalyticsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Hostel Analytics"
-        onMenuPress={() => setDrawerVisible(true)}
+        showBack={true}
+        fallbackUrl="/hostel/hostel-rooms"
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
       />

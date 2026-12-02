@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGlobalFilters } from "@/contexts/GlobalFiltersContext";
 import { TopBar } from "@/components/TopBar";
 import { SideDrawer } from "@/components/SideDrawer";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -19,6 +20,7 @@ import {
   useDepartments,
   useStandards,
   useAllUsersExceptStudents,
+  useUsers,
   useSections,
 } from "@/hooks/useApi";
 import { apiService } from "@/api/apiService";
@@ -28,6 +30,8 @@ interface FormData {
   description: string;
   from_date: string;
   due_date: string;
+  priority: "Low" | "Medium" | "High";
+  status: string;
   assigned_to_users: number[];
   assigned_to_departments: number[];
   assigned_to_standards: number[];
@@ -37,6 +41,7 @@ interface FormData {
 export default function AddEditTaskScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const { selectedBranch, selectedAcademicYear } = useGlobalFilters();
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -46,8 +51,10 @@ export default function AddEditTaskScreen() {
   const [formData, setFormData] = useState<FormData>({
     title: "",
     description: "",
-    from_date: "",
+    from_date: new Date().toISOString().split("T")[0],
     due_date: "",
+    priority: "Medium",
+    status: "Pending",
     assigned_to_users: [],
     assigned_to_departments: [],
     assigned_to_standards: [],
@@ -61,25 +68,32 @@ export default function AddEditTaskScreen() {
 
   // Fetch data
   const { data: departments } = useDepartments({
-    branch: 1,
-    academic_year: 1,
+    branch: selectedBranch || 1,
+    academic_year: selectedAcademicYear || 1,
     inactive: true,
   });
 
   const { data: standards } = useStandards({
-    branch: 1,
-    academic_year: 1,
+    branch: selectedBranch || 1,
+    academic_year: selectedAcademicYear || 1,
     inactive: true,
   });
 
-  const { data: users } = useAllUsersExceptStudents({
-    branch: 1,
-    academic_year: 1,
+  const { data: staffUsers } = useAllUsersExceptStudents({
+    branch: selectedBranch || 1,
+    academic_year: selectedAcademicYear || 1,
     limit: 1500,
   });
 
+  const { data: allUsers } = useUsers({
+    branch: selectedBranch || 1,
+    academic_year: selectedAcademicYear || 1,
+  });
+
+  const users = (allUsers && allUsers.length > 0) ? allUsers : staffUsers;
+
   const { data: sections } = useSections({
-    branch: 1,
+    branch: selectedBranch || 1,
   });
 
   const isEditing = !!id;
@@ -96,10 +110,12 @@ export default function AddEditTaskScreen() {
       const task = await apiService.getTask(Number(id));
 
       setFormData({
-        title: task.title,
-        description: task.description,
-        from_date: task.from_date,
-        due_date: task.due_date,
+        title: task.title || "",
+        description: task.description || "",
+        from_date: task.from_date || "",
+        due_date: task.due_date || "",
+        priority: task.priority || "Medium",
+        status: task.status || "Pending",
         assigned_to_users: task.assigned_users?.map((u: any) => u.id) || [],
         assigned_to_departments: task.departments?.map((d: any) => d.id) || [],
         assigned_to_standards: task.standards?.map((s: any) => s.id) || [],
@@ -154,11 +170,15 @@ export default function AddEditTaskScreen() {
 
       const taskData = {
         ...formData,
+        branch: selectedBranch || 1,
+        academic_year: selectedAcademicYear || 1,
         assigned_to_users: selectedUsers,
         assigned_to_departments: selectedDepartments,
         assigned_to_standards: selectedStandards,
         assigned_to_sections: selectedSections,
-        created_by: user?.id,
+        created_by: user?.id
+          ? { id: user.id, name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email || 'Staff' }
+          : undefined,
       };
 
       if (isEditing) {
@@ -201,7 +221,8 @@ export default function AddEditTaskScreen() {
       >
         <TopBar
           title={isEditing ? "Edit Task" : "Add Task"}
-          onMenuPress={() => setDrawerVisible(true)}
+          showBack={true}
+          fallbackUrl="/tasks/task-list"
           onNotificationsPress={() => router.push("/(tabs)/notifications")}
           onSettingsPress={() => router.push("/(tabs)/settings")}
         />
@@ -221,7 +242,8 @@ export default function AddEditTaskScreen() {
     >
       <TopBar
         title={isEditing ? "Edit Task" : "Add Task"}
-        onMenuPress={() => setDrawerVisible(true)}
+        showBack={true}
+        fallbackUrl="/tasks/task-list"
         onNotificationsPress={() => router.push("/(tabs)/notifications")}
         onSettingsPress={() => router.push("/(tabs)/settings")}
       />
@@ -327,6 +349,56 @@ export default function AddEditTaskScreen() {
               />
             </View>
           </View>
+
+          <View style={styles.formGroup}>
+            <Text style={[styles.label, { color: colors.textPrimary }]}>Priority</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(['Low', 'Medium', 'High'] as const).map((lvl) => (
+                <TouchableOpacity
+                  key={lvl}
+                  style={[
+                    styles.selectionItem,
+                    {
+                      flex: 1,
+                      alignItems: 'center',
+                      backgroundColor: formData.priority === lvl ? colors.primary + '20' : colors.background,
+                      borderColor: formData.priority === lvl ? colors.primary : colors.border,
+                    },
+                  ]}
+                  onPress={() => setFormData({ ...formData, priority: lvl })}
+                >
+                  <Text style={{ color: formData.priority === lvl ? colors.primary : colors.textPrimary, fontWeight: '600' }}>
+                    {lvl}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {isEditing && (
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: colors.textPrimary }]}>Status</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {['Pending', 'In Progress', 'In Review', 'Completed'].map((st) => (
+                  <TouchableOpacity
+                    key={st}
+                    style={[
+                      styles.selectionItem,
+                      {
+                        backgroundColor: formData.status === st ? colors.primary + '20' : colors.background,
+                        borderColor: formData.status === st ? colors.primary : colors.border,
+                      },
+                    ]}
+                    onPress={() => setFormData({ ...formData, status: st })}
+                  >
+                    <Text style={{ color: formData.status === st ? colors.primary : colors.textPrimary, fontWeight: '600' }}>
+                      {st}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
         </View>
 
         {/* Assignment Selection */}

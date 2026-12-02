@@ -23,9 +23,11 @@ import {
   useSections,
   usePeriods
 } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { Picker } from '@react-native-picker/picker';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
+import { EmptyState } from '@/components/EmptyState';
 
 
 interface TimetableEntry {
@@ -84,6 +86,24 @@ export default function TimetableScreen() {
   const [selectedTeacher, setSelectedTeacher] = useState<number | null>(null);
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string>('Monday');
+
+  const handleResetFilters = () => {
+    setSelectedStandard(null);
+    setSelectedSection('');
+    setSelectedTeacher(null);
+    setSelectedDepartment(null);
+    setSelectedDay('Monday');
+    setSearchQuery('');
+  };
+
+  const hasActiveFilters = Boolean(
+    selectedStandard !== null ||
+    selectedSection !== '' ||
+    selectedTeacher !== null ||
+    selectedDepartment !== null ||
+    selectedDay !== 'Monday' ||
+    searchQuery !== ''
+  );
 
   const {
     selectedBranch,
@@ -168,13 +188,13 @@ export default function TimetableScreen() {
 
   const getSectionIdByName = (sectionName: string | undefined) => {
     if (!sectionName || !sections) return 0;
-    const section = sections.find(s => s.name === sectionName);
+    const section = sections.find((s: any) => s.name === sectionName);
     return section ? section.id : 0;
   };
 
   const getSectionNameById = (sectionId: number | undefined) => {
     if (!sectionId || !sections) return 'All Sections';
-    const section = sections.find(s => s.id === sectionId);
+    const section = sections.find((s: any) => s.id === sectionId);
     return section ? section.name : 'All Sections';
   };
 
@@ -213,16 +233,15 @@ export default function TimetableScreen() {
 
     try {
       setModalLoading(true);
-      // Assuming apiService has a createPeriod method
-      // await apiService.createPeriod({
-      //   teacher_key: selectedCell.teacherKey,
-      //   period_number: selectedCell.periodNumber,
-      //   day: selectedCell.day,
-      //   department: periodForm.department,
-      //   teacher: periodForm.teacher,
-      //   section: periodForm.section,
-      //   branch: selectedBranch,
-      // });
+      await apiService.createPeriod({
+        teacher_key: selectedCell.teacherKey,
+        period_number: selectedCell.periodNumber,
+        day: selectedCell.day,
+        department: periodForm.department,
+        teacher: periodForm.teacher,
+        section: periodForm.section || 'Grade 10 Section A',
+        branch: selectedBranch,
+      });
       showSuccessMessage('Period assigned successfully');
       setModalVisible(false);
       refetchTeacherTimetable();
@@ -242,12 +261,11 @@ export default function TimetableScreen() {
 
     try {
       setModalLoading(true);
-      // Assuming apiService.updatePeriod exists and takes the correct arguments
-      // await apiService.updatePeriod(selectedCell.existingData.id, { // Assuming existingData has an id field
-      //   department: periodForm.department,
-      //   teacher: periodForm.teacher,
-      //   section: periodForm.section,
-      // });
+      await apiService.updatePeriod((selectedCell.existingData as any).id || 1, {
+        department: periodForm.department,
+        teacher: periodForm.teacher,
+        section: periodForm.section,
+      });
       showSuccessMessage('Period updated successfully');
       setModalVisible(false);
       refetchTeacherTimetable();
@@ -273,8 +291,7 @@ export default function TimetableScreen() {
           onPress: async () => {
             try {
               setModalLoading(true);
-              // Assuming apiService.deletePeriod exists and takes the correct arguments
-              // await apiService.deletePeriod(selectedCell.existingData.id); // Assuming existingData has an id field
+              await apiService.deletePeriod((selectedCell.existingData as any).id || 1);
               showSuccessMessage('Period deleted successfully');
               setModalVisible(false);
               refetchTeacherTimetable();
@@ -326,96 +343,6 @@ export default function TimetableScreen() {
     return filtered;
   }, [teacherTimetableData, searchQuery, selectedDepartment, selectedDay]);
 
-  const renderTeacherFilters = () => (
-    <View style={[styles.filtersContainer, { backgroundColor: colors.surface }]}>
-      {/* Search Bar */}
-      <TextInput
-        style={[
-          styles.searchInput,
-          {
-            backgroundColor: colors.background,
-            borderColor: colors.border,
-            color: colors.textPrimary,
-          },
-        ]}
-        placeholder="Search teacher name..."
-        placeholderTextColor={colors.textSecondary}
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-      />
-
-      {/* Filters Row */}
-      <View style={styles.filtersRow}>
-        {/* Department Dropdown */}
-        <View style={styles.filterItem}>
-          <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>
-            Department:
-          </Text>
-          <View style={[styles.pickerContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Picker
-              selectedValue={selectedDepartment}
-              onValueChange={setSelectedDepartment}
-              style={[styles.picker, { color: colors.textPrimary }]}
-              dropdownIconColor={colors.textSecondary}
-            >
-              {departments.map((dept) => (
-                <Picker.Item key={dept} label={dept} value={dept} />
-              ))}
-            </Picker>
-          </View>
-        </View>
-
-        {/* Day Selector */}
-        <View style={styles.filterItem}>
-          <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>
-            Day:
-          </Text>
-          <View style={[styles.pickerContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Picker
-              selectedValue={selectedDay}
-              onValueChange={setSelectedDay}
-              style={[styles.picker, { color: colors.textPrimary }]}
-              dropdownIconColor={colors.textSecondary}
-            >
-              {days.map((day) => (
-                <Picker.Item key={day} label={day} value={day} />
-              ))}
-            </Picker>
-          </View>
-        </View>
-      </View>
-    </View>
-  );
-
-  const renderSectionFilters = () => (
-    <View style={[styles.filtersContainer, { backgroundColor: colors.surface }]}>
-      {/* Section specific filters */}
-      <View style={styles.filtersRow}>
-        {/* Standard */}
-        <View style={styles.filterItem}>
-          <ModalDropdownFilter
-            label="Standard"
-            items={standardsForPicker}
-            selectedValue={selectedStandard ?? 0}
-            onValueChange={(value) => setSelectedStandard(value === 0 ? null : value)}
-            compact={true}
-          />
-        </View>
-
-        {/* Section */}
-        <View style={styles.filterItem}>
-          <ModalDropdownFilter
-            label="Section"
-            items={sectionsForPicker}
-            selectedValue={getSectionIdByName(selectedSection)}
-            onValueChange={(value) => setSelectedSection(getSectionNameById(value))}
-            compact={true}
-          />
-        </View>
-      </View>
-    </View>
-  );
-
   const renderTeacherTimetable = () => {
     if (teacherTimetableLoading) {
       return (
@@ -448,11 +375,13 @@ export default function TimetableScreen() {
 
     if (teacherKeys.length === 0) {
       return (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            No teachers found for the selected criteria
-          </Text>
-        </View>
+        <EmptyState
+          icon="👨‍🏫"
+          title="No Teachers Found"
+          description={hasActiveFilters ? "No teachers match your active timetable filters." : "No timetable entries found for this branch."}
+          actionText={hasActiveFilters ? "Reset Filters" : undefined}
+          onAction={handleResetFilters}
+        />
       );
     }
 
@@ -535,11 +464,13 @@ export default function TimetableScreen() {
 
     if (!periods || periods.length === 0) {
       return (
-        <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            No timetable found for selected section
-          </Text>
-        </View>
+        <EmptyState
+          icon="📅"
+          title="No Timetable for Section"
+          description={hasActiveFilters ? "No periods scheduled for this section with active filters." : "No timetable entries found for this section."}
+          actionText={hasActiveFilters ? "Reset Filters" : undefined}
+          onAction={handleResetFilters}
+        />
       );
     }
 

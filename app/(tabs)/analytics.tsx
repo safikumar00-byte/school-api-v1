@@ -6,15 +6,13 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
-import { useTheme, fontSizes } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface ChartData {
   label: string;
@@ -23,8 +21,9 @@ interface ChartData {
 }
 
 export default function AnalyticsScreen() {
-  const { colors, fontSize } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'week' | 'month' | 'year'>('month');
 
@@ -65,7 +64,7 @@ export default function AnalyticsScreen() {
                   {
                     height: (item.value / maxValue) * 120,
                     backgroundColor: item.color,
-                    width: (width - 80) / data.length - 8,
+                    width: Math.max(24, Math.floor((Math.min(width, 720) - 96) / data.length)),
                   },
                 ]}
               />

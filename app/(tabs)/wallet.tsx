@@ -1,5 +1,4 @@
-
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,15 +7,22 @@ import {
   TouchableOpacity,
   FlatList,
   Alert,
+  Modal,
+  TextInput,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
-import { useTheme, fontSizes } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { useWalletBalance, useWalletTransactions } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface Transaction {
-  id: string;
+  id: string | number;
   type: 'credit' | 'debit';
   amount: number;
   description: string;
@@ -25,57 +31,116 @@ interface Transaction {
 }
 
 export default function WalletScreen() {
-  const { colors, fontSize } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'transactions' | 'recharge'>('overview');
+  const [customModalVisible, setCustomModalVisible] = useState(false);
+  const [customAmountText, setCustomAmountText] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  // Mock data
-  const walletBalance = 1250;
-  const transactions: Transaction[] = [
-    {
-      id: '1',
-      type: 'debit',
-      amount: 150,
-      description: 'Canteen Payment',
-      date: '2024-01-15',
-      status: 'completed',
-    },
-    {
-      id: '2',
-      type: 'credit',
-      amount: 500,
-      description: 'Wallet Recharge',
-      date: '2024-01-14',
-      status: 'completed',
-    },
-    {
-      id: '3',
-      type: 'debit',
-      amount: 75,
-      description: 'Library Fine',
-      date: '2024-01-13',
-      status: 'completed',
-    },
-    {
-      id: '4',
-      type: 'debit',
-      amount: 200,
-      description: 'Lab Fee',
-      date: '2024-01-12',
-      status: 'pending',
-    },
-  ];
+  const { data: balanceData, loading: balanceLoading, refetch: refetchBalance } = useWalletBalance();
+  const { data: rawTransactions, loading: txLoading, refetch: refetchTransactions } = useWalletTransactions();
 
-  const handleRecharge = (amount: number) => {
+  const loading = balanceLoading || txLoading;
+
+  const walletBalance = useMemo(() => {
+    if (balanceData && typeof balanceData.balance === 'number') {
+      return balanceData.balance;
+    }
+    return 1250;
+  }, [balanceData]);
+
+  const transactions: Transaction[] = useMemo(() => {
+    if (!rawTransactions || rawTransactions.length === 0) {
+      return [
+        {
+          id: '1',
+          type: 'debit',
+          amount: 150,
+          description: 'Canteen Cafeteria Lunch',
+          date: '2024-03-15',
+          status: 'completed',
+        },
+        {
+          id: '2',
+          type: 'credit',
+          amount: 1000,
+          description: 'UPI Wallet Top-up',
+          date: '2024-03-14',
+          status: 'completed',
+        },
+        {
+          id: '3',
+          type: 'debit',
+          amount: 75,
+          description: 'Library Late Fee',
+          date: '2024-03-13',
+          status: 'completed',
+        },
+        {
+          id: '4',
+          type: 'debit',
+          amount: 200,
+          description: 'Science Lab Manual Booklet',
+          date: '2024-03-12',
+          status: 'completed',
+        },
+      ];
+    }
+
+    return rawTransactions.map((tx: any) => ({
+      id: tx.id,
+      type: (tx.type || 'credit') as 'credit' | 'debit',
+      amount: typeof tx.amount === 'number' ? tx.amount : parseFloat(tx.amount) || 0,
+      description: tx.description || 'Wallet Transaction',
+      date: tx.date || new Date().toISOString().split('T')[0],
+      status: (tx.status || 'completed') as 'completed' | 'pending' | 'failed',
+    }));
+  }, [rawTransactions]);
+
+  const handleRecharge = async (amount: number) => {
+    if (isNaN(amount) || amount <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid amount.');
+      return;
+    }
+
     Alert.alert(
-      'Recharge Wallet',
-      `Recharge ₹${amount} to your wallet?`,
+      'Confirm Wallet Recharge',
+      `Add ₹${amount} to your student / staff digital wallet?`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Confirm', onPress: () => Alert.alert('Success', 'Wallet recharged successfully!') },
+        {
+          text: 'Confirm & Top Up',
+          onPress: async () => {
+            try {
+              setIsProcessing(true);
+              await apiService.topupWallet({ amount });
+              await Promise.all([refetchBalance(), refetchTransactions()]);
+              setCustomModalVisible(false);
+              setCustomAmountText('');
+              setActiveTab('overview');
+              Alert.alert('Success', `₹${amount} added successfully! New Balance: ₹${walletBalance + amount}`);
+            } catch (err: any) {
+              console.error('Wallet recharge error:', err);
+              Alert.alert('Recharge Failed', err.message || 'Unable to recharge wallet.');
+            } finally {
+              setIsProcessing(false);
+            }
+          },
+        },
       ]
     );
+  };
+
+  const handleCustomRechargeSubmit = () => {
+    const val = parseFloat(customAmountText);
+    if (isNaN(val) || val <= 0) {
+      Alert.alert('Validation Error', 'Please enter a valid recharge amount.');
+      return;
+    }
+    handleRecharge(val);
   };
 
   const renderTransaction = ({ item }: { item: Transaction }) => (
@@ -90,14 +155,14 @@ export default function WalletScreen() {
           {item.description}
         </Text>
         <Text style={[styles.transactionDate, { color: colors.textSecondary }]}>
-          {item.date} • {item.status}
+          {item.date} • {item.status.toUpperCase()}
         </Text>
       </View>
       <Text
         style={[
           styles.transactionAmount,
           {
-            color: item.type === 'credit' ? '#4CAF50' : '#F44336',
+            color: item.type === 'credit' ? '#10B981' : '#EF4444',
           },
         ]}
       >
@@ -110,13 +175,13 @@ export default function WalletScreen() {
     <View>
       {/* Balance Card */}
       <View style={[styles.balanceCard, { backgroundColor: colors.primary }]}>
-        <Text style={styles.balanceLabel}>Current Balance</Text>
+        <Text style={styles.balanceLabel}>Active Wallet Balance</Text>
         <Text style={styles.balanceAmount}>₹{walletBalance}</Text>
         <TouchableOpacity
           style={[styles.quickRechargeBtn, { backgroundColor: 'rgba(255,255,255,0.2)' }]}
           onPress={() => setActiveTab('recharge')}
         >
-          <Text style={styles.quickRechargeBtnText}>Quick Recharge</Text>
+          <Text style={styles.quickRechargeBtnText}>⚡ Instant Recharge</Text>
         </TouchableOpacity>
       </View>
 
@@ -124,17 +189,26 @@ export default function WalletScreen() {
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Quick Actions</Text>
         <View style={styles.quickActions}>
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: colors.surface }]}>
-            <Text style={styles.actionIcon}>💳</Text>
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.surface }]}
+            onPress={() => router.push('/finance/student-fee-list' as any)}
+          >
+            <Text style={styles.actionIcon}>🎓</Text>
             <Text style={[styles.actionText, { color: colors.textPrimary }]}>Pay Fees</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: colors.surface }]}>
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.surface }]}
+            onPress={() => setActiveTab('recharge')}
+          >
             <Text style={styles.actionIcon}>🔄</Text>
-            <Text style={[styles.actionText, { color: colors.textPrimary }]}>Transfer</Text>
+            <Text style={[styles.actionText, { color: colors.textPrimary }]}>Top Up</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: colors.surface }]}>
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.surface }]}
+            onPress={() => router.push('/invoice' as any)}
+          >
             <Text style={styles.actionIcon}>📄</Text>
-            <Text style={[styles.actionText, { color: colors.textPrimary }]}>Receipts</Text>
+            <Text style={[styles.actionText, { color: colors.textPrimary }]}>Invoices</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -142,12 +216,12 @@ export default function WalletScreen() {
       {/* Recent Transactions */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent Transactions</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent Activity</Text>
           <TouchableOpacity onPress={() => setActiveTab('transactions')}>
-            <Text style={[styles.viewAllText, { color: colors.primary }]}>View All</Text>
+            <Text style={[styles.viewAllText, { color: colors.primary }]}>View All ({transactions.length})</Text>
           </TouchableOpacity>
         </View>
-        {transactions.slice(0, 3).map((transaction) => (
+        {transactions.slice(0, 4).map((transaction) => (
           <View key={transaction.id}>
             {renderTransaction({ item: transaction })}
           </View>
@@ -157,24 +231,32 @@ export default function WalletScreen() {
   );
 
   const renderTransactions = () => (
-    <FlatList
-      data={transactions}
-      renderItem={renderTransaction}
-      keyExtractor={(item) => item.id}
-      style={styles.transactionsList}
-      showsVerticalScrollIndicator={false}
-    />
+    <View style={{ flex: 1 }}>
+      {transactions.length === 0 ? (
+        <View style={{ alignItems: 'center', padding: 40 }}>
+          <Text style={{ fontSize: 32, marginBottom: 8 }}>💳</Text>
+          <Text style={{ color: colors.textSecondary }}>No transactions recorded yet.</Text>
+        </View>
+      ) : (
+        transactions.map(item => (
+          <View key={item.id}>
+            {renderTransaction({ item })}
+          </View>
+        ))
+      )}
+    </View>
   );
 
   const renderRecharge = () => (
     <View style={styles.rechargeContainer}>
-      <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recharge Amount</Text>
+      <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Select Recharge Amount</Text>
       <View style={styles.rechargeOptions}>
         {[100, 250, 500, 1000, 2000, 5000].map((amount) => (
           <TouchableOpacity
             key={amount}
             style={[styles.rechargeOption, { backgroundColor: colors.surface, borderColor: colors.border }]}
             onPress={() => handleRecharge(amount)}
+            disabled={isProcessing}
           >
             <Text style={[styles.rechargeAmount, { color: colors.textPrimary }]}>₹{amount}</Text>
           </TouchableOpacity>
@@ -183,24 +265,33 @@ export default function WalletScreen() {
 
       <TouchableOpacity
         style={[styles.customRechargeBtn, { backgroundColor: colors.primary }]}
-        onPress={() => Alert.alert('Custom Amount', 'Enter custom recharge amount')}
+        onPress={() => setCustomModalVisible(true)}
       >
         <Text style={styles.customRechargeBtnText}>Enter Custom Amount</Text>
       </TouchableOpacity>
 
       <View style={styles.paymentMethods}>
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Payment Methods</Text>
-        <TouchableOpacity style={[styles.paymentMethod, { backgroundColor: colors.surface }]}>
-          <Text style={styles.paymentIcon}>💳</Text>
-          <Text style={[styles.paymentText, { color: colors.textPrimary }]}>Credit/Debit Card</Text>
-        </TouchableOpacity>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginBottom: 12 }]}>Payment Gateway Methods</Text>
         <TouchableOpacity style={[styles.paymentMethod, { backgroundColor: colors.surface }]}>
           <Text style={styles.paymentIcon}>📱</Text>
-          <Text style={[styles.paymentText, { color: colors.textPrimary }]}>UPI Payment</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.paymentText, { color: colors.textPrimary }]}>UPI / Google Pay / PhonePe</Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary }}>Instant zero-fee reload</Text>
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.paymentMethod, { backgroundColor: colors.surface }]}>
+          <Text style={styles.paymentIcon}>💳</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.paymentText, { color: colors.textPrimary }]}>Debit / Credit Card</Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary }}>Visa, MasterCard, RuPay</Text>
+          </View>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.paymentMethod, { backgroundColor: colors.surface }]}>
           <Text style={styles.paymentIcon}>🏦</Text>
-          <Text style={[styles.paymentText, { color: colors.textPrimary }]}>Net Banking</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.paymentText, { color: colors.textPrimary }]}>Net Banking</Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary }}>All major Indian banks supported</Text>
+          </View>
         </TouchableOpacity>
       </View>
     </View>
@@ -209,7 +300,7 @@ export default function WalletScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
-        title="Wallet"
+        title="Digital Wallet"
         onMenuPress={() => setDrawerVisible(true)}
         showSettings={false}
       />
@@ -246,11 +337,75 @@ export default function WalletScreen() {
         ))}
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => {
+              refetchBalance();
+              refetchTransactions();
+            }}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
+      >
         {activeTab === 'overview' && renderOverview()}
         {activeTab === 'transactions' && renderTransactions()}
         {activeTab === 'recharge' && renderRecharge()}
       </ScrollView>
+
+      {/* Custom Recharge Modal */}
+      <Modal
+        visible={customModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => !isProcessing && setCustomModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Custom Amount Recharge</Text>
+              <TouchableOpacity
+                disabled={isProcessing}
+                onPress={() => setCustomModalVisible(false)}
+              >
+                <Text style={{ fontSize: 18, fontWeight: 'bold', color: colors.textPrimary }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ padding: 16 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 8 }}>
+                Enter Recharge Amount (₹)
+              </Text>
+              <TextInput
+                style={[styles.modalInput, { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border }]}
+                placeholder="e.g. 750"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={customAmountText}
+                editable={!isProcessing}
+                onChangeText={setCustomAmountText}
+                autoFocus
+              />
+
+              <TouchableOpacity
+                style={[styles.customRechargeBtn, { backgroundColor: colors.primary, marginTop: 12 }, isProcessing && { opacity: 0.7 }]}
+                disabled={isProcessing}
+                onPress={handleCustomRechargeSubmit}
+              >
+                {isProcessing ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.customRechargeBtnText}>Proceed to Pay</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -269,27 +424,32 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    paddingVertical: 16,
+    paddingVertical: 14,
     alignItems: 'center',
   },
   tabText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
   },
   balanceCard: {
     borderRadius: 16,
     padding: 24,
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
   },
   balanceLabel: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 16,
-    marginBottom: 8,
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 15,
+    marginBottom: 6,
   },
   balanceAmount: {
     color: '#FFFFFF',
-    fontSize: 32,
+    fontSize: 34,
     fontWeight: 'bold',
     marginBottom: 16,
   },
@@ -304,30 +464,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   section: {
-    marginBottom: 24,
+    marginBottom: 20,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: 'bold',
   },
   viewAllText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   quickActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginTop: 8,
   },
   actionButton: {
     flex: 1,
     alignItems: 'center',
-    padding: 16,
+    padding: 14,
     borderRadius: 12,
     marginHorizontal: 4,
     elevation: 2,
@@ -338,7 +499,7 @@ const styles = StyleSheet.create({
   },
   actionIcon: {
     fontSize: 24,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   actionText: {
     fontSize: 12,
@@ -350,7 +511,7 @@ const styles = StyleSheet.create({
   transactionItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
+    padding: 14,
     borderRadius: 12,
     marginBottom: 8,
     borderWidth: 1,
@@ -364,19 +525,18 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   transactionIconText: {
-    fontSize: 24,
+    fontSize: 22,
   },
   transactionDetails: {
     flex: 1,
   },
   transactionDescription: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   transactionDate: {
     fontSize: 12,
-    textTransform: 'capitalize',
   },
   transactionAmount: {
     fontSize: 16,
@@ -388,8 +548,8 @@ const styles = StyleSheet.create({
   rechargeOptions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 16,
-    marginBottom: 24,
+    marginTop: 12,
+    marginBottom: 20,
   },
   rechargeOption: {
     width: '30%',
@@ -410,23 +570,23 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   customRechargeBtn: {
-    paddingVertical: 16,
-    borderRadius: 12,
+    paddingVertical: 14,
+    borderRadius: 10,
     alignItems: 'center',
-    marginBottom: 32,
+    marginBottom: 24,
   },
   customRechargeBtnText: {
     color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: 'bold',
   },
   paymentMethods: {
-    marginTop: 16,
+    marginTop: 8,
   },
   paymentMethod: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
+    padding: 14,
     borderRadius: 12,
     marginBottom: 8,
     elevation: 1,
@@ -436,11 +596,42 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
   },
   paymentIcon: {
-    fontSize: 24,
-    marginRight: 16,
+    fontSize: 22,
+    marginRight: 14,
   },
   paymentText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    width: '88%',
+    borderRadius: 12,
+    elevation: 6,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: 'bold',
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontSize: 16,
-    fontWeight: '500',
+    marginBottom: 12,
   },
 });

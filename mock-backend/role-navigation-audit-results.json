@@ -1,0 +1,237 @@
+{
+  "testResults": [
+    {
+      "persona": {
+        "id": "admin",
+        "name": "Alexander Hamilton",
+        "role": "Admin",
+        "defaultRoute": "/"
+      },
+      "landedUrl": "http://localhost:8081/",
+      "sidebarInfo": {
+        "hasDashboard": true,
+        "hasEvents": true,
+        "hasStaffTimetable": true,
+        "hasClassTimetable": true,
+        "hasStudentAttendance": true,
+        "hasClasses": true,
+        "hasUsers": false,
+        "hasExpenses": false,
+        "hasIncome": false,
+        "hasSalary": false,
+        "hasPayroll": false,
+        "hasStudentFees": false,
+        "hasFeeAnalytics": false,
+        "hasWallet": false,
+        "hasInventory": false,
+        "hasTransport": false,
+        "hasHostel": true,
+        "hasFoodCourt": false,
+        "hasMyRewards": false,
+        "hasTimesheet": false
+      },
+      "dashShot": "dashboard_admin.png",
+      "sideShot": "sidebar_admin.png"
+    },
+    {
+      "persona": {
+        "id": "branch_admin",
+        "name": "Marcus Vance",
+        "role": "Branch Admin",
+        "defaultRoute": "/"
+      },
+      "landedUrl": "http://localhost:8081/",
+      "sidebarInfo": {
+        "hasDashboard": true,
+        "hasEvents": true,
+        "hasStaffTimetable": true,
+        "hasClassTimetable": true,
+        "hasStudentAttendance": true,
+        "hasClasses": true,
+        "hasUsers": false,
+        "hasExpenses": false,
+        "hasIncome": false,
+        "hasSalary": false,
+        "hasPayroll": false,
+        "hasStudentFees": false,
+        "hasFeeAnalytics": false,
+        "hasWallet": false,
+        "hasInventory": false,
+        "hasTransport": false,
+        "hasHostel": false,
+        "hasFoodCourt": false,
+        "hasMyRewards": false,
+        "hasTimesheet": false
+      },
+      "dashShot": "dashboard_branch_admin.png",
+      "sideShot": "sidebar_branch_admin.png"
+    },
+    {
+      "persona": {
+        "id": "teacher",
+        "name": "Priya Sharma",
+        "role": "Teacher",
+        "defaultRoute": "/academics/staff-timetable"
+      },
+      "landedUrl": "http://localhost:8081/academics/staff-timetable",
+      "sidebarInfo": {
+        "hasDashboard": true,
+        "hasEvents": true,
+        "hasStaffTimetable": true,
+        "hasClassTimetable": true,
+        "hasStudentAttendance": true,
+        "hasClasses": true,
+        "hasUsers": false,
+        "hasExpenses": false,
+        "hasIncome": false,
+        "hasSalary": false,
+        "hasPayroll": false,
+        "hasStudentFees": false,
+        "hasFeeAnalytics": false,
+        "hasWallet": false,
+        "hasInventory": false,
+        "hasTransport": false,
+        "hasHostel": false,
+        "hasFoodCourt": false,
+        "hasMyRewards": false,
+        "hasTimesheet": false
+      },
+      "dashShot": "dashboard_teacher.png",
+      "sideShot": "sidebar_teacher.png"
+    },
+    {
+      "persona": {
+        "id": "student",
+        "name": "Rohan Verma",
+        "role": "Student",
+        "defaultRoute": "/academics/class-timetable"
+      },
+      "landedUrl": "http://localhost:8081/academics/class-timetable",
+      "sidebarInfo": {
+        "hasDashboard": false,
+        "hasEvents": false,
+        "hasStaffTimetable": false,
+        "hasClassTimetable": true,
+        "hasStudentAttendance": false,
+        "hasClasses": false,
+        "hasUsers": false,
+        "hasExpenses": false,
+        "hasIncome": false,
+        "hasSalary": false,
+        "hasPayroll": false,
+        "hasStudentFees": false,
+        "hasFeeAnalytics": false,
+        "hasWallet": false,
+        "hasInventory": false,
+        "hasTransport": false,
+        "hasHostel": false,
+        "hasFoodCourt": false,
+        "hasMyRewards": false,
+        "hasTimesheet": false
+      },
+      "dashShot": "dashboard_student.png",
+      "sideShot": "sidebar_student.png"
+    },
+    {
+      "persona": {
+        "id": "parent",
+        "name": "Sunita Verma",
+        "role": "Parent",
+        "defaultRoute": "/finance/student-fee-list"
+      },
+      "landedUrl": "http://localhost:8081/finance/student-fee-list",
+      "sidebarInfo": {
+        "hasDashboard": true,
+        "hasEvents": true,
+        "hasStaffTimetable": false,
+        "hasClassTimetable": true,
+        "hasStudentAttendance": false,
+        "hasClasses": false,
+        "hasUsers": false,
+        "hasExpenses": false,
+        "hasIncome": false,
+        "hasSalary": false,
+        "hasPayroll": false,
+        "hasStudentFees": true,
+        "hasFeeAnalytics": false,
+        "hasWallet": true,
+        "hasInventory": false,
+        "hasTransport": false,
+        "hasHostel": false,
+        "hasFoodCourt": false,
+        "hasMyRewards": false,
+        "hasTimesheet": false
+      },
+      "dashShot": "dashboard_parent.png",
+      "sideShot": "sidebar_parent.png"
+    },
+    {
+      "persona": {
+        "id": "accountant",
+        "name": "Deepak Mehta",
+        "role": "Accountant",
+        "defaultRoute": "/finance/expenses-dashboard"
+      },
+      "landedUrl": "http://localhost:8081/finance/expenses-dashboard",
+      "sidebarInfo": {
+        "hasDashboard": true,
+        "hasEvents": true,
+        "hasStaffTimetable": false,
+        "hasClassTimetable": false,
+        "hasStudentAttendance": false,
+        "hasClasses": false,
+        "hasUsers": false,
+        "hasExpenses": true,
+        "hasIncome": true,
+        "hasSalary": true,
+        "hasPayroll": true,
+        "hasStudentFees": true,
+        "hasFeeAnalytics": true,
+        "hasWallet": true,
+        "hasInventory": false,
+        "hasTransport": false,
+        "hasHostel": false,
+        "hasFoodCourt": false,
+        "hasMyRewards": false,
+        "hasTimesheet": false
+      },
+      "dashShot": "dashboard_accountant.png",
+      "sideShot": "sidebar_accountant.png"
+    },
+    {
+      "persona": {
+        "id": "org_b_admin",
+        "name": "Eleanor Cross",
+        "role": "Org B Admin",
+        "defaultRoute": "/"
+      },
+      "landedUrl": "http://localhost:8081/",
+      "sidebarInfo": {
+        "hasDashboard": true,
+        "hasEvents": true,
+        "hasStaffTimetable": true,
+        "hasClassTimetable": true,
+        "hasStudentAttendance": true,
+        "hasClasses": true,
+        "hasUsers": false,
+        "hasExpenses": false,
+        "hasIncome": false,
+        "hasSalary": false,
+        "hasPayroll": false,
+        "hasStudentFees": false,
+        "hasFeeAnalytics": false,
+        "hasWallet": false,
+        "hasInventory": false,
+        "hasTransport": false,
+        "hasHostel": true,
+        "hasFoodCourt": false,
+        "hasMyRewards": false,
+        "hasTimesheet": false
+      },
+      "dashShot": "dashboard_org_b_admin.png",
+      "sideShot": "sidebar_org_b_admin.png"
+    }
+  ],
+  "studentUsersRestricted": false,
+  "teacherExpensesRestricted": false
+}

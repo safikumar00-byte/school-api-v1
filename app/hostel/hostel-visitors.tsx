@@ -18,6 +18,7 @@ import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
 import { useHostelVisitors } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 export default function HostelVisitorsScreen() {
   const { colors } = useTheme();
@@ -85,22 +86,55 @@ export default function HostelVisitorsScreen() {
   };
 
   const handleVisitorAction = (visitor: any) => {
-    if (visitor.status === 'checked_in') {
+    const vName = visitor.name || visitor.visitor_name || 'Visitor';
+    if (visitor.status === 'checked_in' || visitor.status === 'Inside Campus') {
       Alert.alert(
         'Check Out Visitor',
-        `Check out ${visitor.name}?`,
+        `Check out ${vName}?`,
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Check Out', onPress: () => console.log('Check out visitor:', visitor.id) }
+          {
+            text: 'Check Out',
+            onPress: async () => {
+              try {
+                await apiService.checkOutVisitor(visitor.id);
+                refetchVisitors();
+                Alert.alert('Success', `${vName} checked out.`);
+              } catch {
+                Alert.alert('Error', 'Failed to check out visitor.');
+              }
+            }
+          }
         ]
       );
     } else if (visitor.status === 'pending') {
       Alert.alert(
         'Approve Visit',
-        `Approve visit request for ${visitor.name}?`,
+        `Approve visit request for ${vName}?`,
         [
-          { text: 'Deny', style: 'destructive', onPress: () => console.log('Deny visitor:', visitor.id) },
-          { text: 'Approve', onPress: () => console.log('Approve visitor:', visitor.id) }
+          {
+            text: 'Deny',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await apiService.updateHostelVisitor(visitor.id, { status: 'checked_out' });
+                refetchVisitors();
+              } catch {
+                Alert.alert('Error', 'Failed to update visitor.');
+              }
+            }
+          },
+          {
+            text: 'Approve & Check In',
+            onPress: async () => {
+              try {
+                await apiService.updateHostelVisitor(visitor.id, { status: 'checked_in' });
+                refetchVisitors();
+              } catch {
+                Alert.alert('Error', 'Failed to approve visitor.');
+              }
+            }
+          }
         ]
       );
     }
@@ -121,14 +155,14 @@ export default function HostelVisitorsScreen() {
       <View style={styles.visitorHeader}>
         <View style={styles.visitorInfo}>
           <Text style={[styles.visitorName, { color: colors.textPrimary }]}>
-            {visitor?.name || 'Unknown Visitor'}
+            {visitor?.name || visitor?.visitor_name || 'Unknown Visitor'}
           </Text>
           <Text style={[styles.visitorType, { color: colors.textSecondary }]}>
-            {visitor?.visitor_type || 'Unknown'} • {visitor?.phone || 'No phone'}
+            {visitor?.visitor_type || 'Visitor'} • {visitor?.phone || visitor?.phone_number || 'No phone'}
           </Text>
-          {visitor?.student?.name && (
+          {(visitor?.student?.name || visitor?.student_name) && (
             <Text style={[styles.studentInfo, { color: colors.textSecondary }]}>
-              Visiting: {visitor.student.name}
+              Visiting: {visitor.student?.name || visitor.student_name} {visitor.room_number ? `(${visitor.room_number})` : ''}
             </Text>
           )}
         </View>

@@ -43,7 +43,9 @@ const mockFees = [
 
 const mockFeeDashboardAnalytics = {
   total_fees: '12,50,000',
+  total_payments: 980000,
   paid_amount: '9,80,000',
+  total_pending: 270000,
   pending_amount: '2,70,000',
   total_collections: '9,80,000',
   collection_rate: 78.4,
@@ -52,13 +54,31 @@ const mockFeeDashboardAnalytics = {
   partial_students: 130,
   pending_students: 60,
   monthly_collections: [
-    { month: 'Jun', amount: 320000 },
-    { month: 'Jul', amount: 280000 },
-    { month: 'Aug', amount: 150000 },
-    { month: 'Sep', amount: 110000 },
-    { month: 'Oct', amount: 75000 },
-    { month: 'Nov', amount: 45000 },
+    { month: 'Jun', amount: 320000, collected: 320000, expected: 350000 },
+    { month: 'Jul', amount: 280000, collected: 280000, expected: 300000 },
+    { month: 'Aug', amount: 150000, collected: 150000, expected: 180000 },
+    { month: 'Sep', amount: 110000, collected: 110000, expected: 140000 },
+    { month: 'Oct', amount: 75000, collected: 75000, expected: 100000 },
+    { month: 'Nov', amount: 45000, collected: 45000, expected: 80000 },
   ],
+  standard_collections: [
+    { standard_name: 'Grade 10', collected: 250000, expected: 300000 },
+    { standard_name: 'Grade 9', collected: 220000, expected: 260000 },
+    { standard_name: 'Grade 8', collected: 200000, expected: 240000 },
+    { standard_name: 'Grade 7', collected: 180000, expected: 220000 },
+  ],
+  fee_type_analytics: [
+    { fee_type_name: 'Tuition Fee', collected: 600000, expected: 700000 },
+    { fee_type_name: 'Transport Fee', collected: 200000, expected: 250000 },
+    { fee_type_name: 'Library & Lab', collected: 180000, expected: 200000 },
+  ],
+  time_collections: {
+    growth: { daily: 4.5, weekly: 12.0, monthly: 8.5 },
+    today: { collected: 25000, expected: 30000 },
+    this_week: { collected: 145000, expected: 160000 },
+    this_month: { collected: 580000, expected: 650000 },
+    this_year: { collected: 980000, expected: 1250000 },
+  },
 };
 
 const mockTotalFeeSummary = [

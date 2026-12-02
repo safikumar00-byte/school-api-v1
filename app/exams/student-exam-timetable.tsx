@@ -24,6 +24,7 @@ import {
 } from '@/hooks/useApi';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
+import { EmptyState } from '@/components/EmptyState';
 
 interface ExamSchedule {
   id: number;
@@ -51,6 +52,18 @@ export default function StudentExamTimetableScreen() {
   const [selectedStandard, setSelectedStandard] = useState<number | null>(null);
   const [selectedSection, setSelectedSection] = useState<number | null>(null);
   const [selectedExamType, setSelectedExamType] = useState<number | null>(null);
+
+  const handleResetFilters = () => {
+    setSelectedStandard(null);
+    setSelectedSection(null);
+    setSelectedExamType(null);
+  };
+
+  const hasActiveFilters = Boolean(
+    selectedStandard !== null ||
+    selectedSection !== null ||
+    selectedExamType !== null
+  );
 
   const {
     selectedBranch,
@@ -98,7 +111,10 @@ export default function StudentExamTimetableScreen() {
   } = useExams(examsParams);
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    if (!dateString) return 'TBD';
+    const d = new Date(dateString);
+    if (isNaN(d.getTime())) return dateString;
+    return d.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -106,7 +122,13 @@ export default function StudentExamTimetableScreen() {
   };
 
   const formatTime = (timeString: string) => {
-    return new Date(timeString).toLocaleTimeString('en-US', {
+    if (!timeString) return 'TBD';
+    if (/am|pm/i.test(timeString) || /^\d{1,2}:\d{2}$/.test(timeString.trim())) {
+      return timeString;
+    }
+    const d = new Date(timeString);
+    if (isNaN(d.getTime())) return timeString;
+    return d.toLocaleTimeString('en-US', {
       hour: '2-digit',
       minute: '2-digit',
     });
@@ -142,23 +164,25 @@ export default function StudentExamTimetableScreen() {
         🎓 {item.standard?.name}
       </Text>
 
-      <View style={styles.schedulePreview}>
-        <Text style={[styles.scheduleTitle, { color: colors.textPrimary }]}>
-          Subjects ({item.exam_schedules.length}):
-        </Text>
-        <View style={styles.subjectsList}>
-          {item.exam_schedules.slice(0, 3).map((schedule, index) => (
-            <Text key={index} style={[styles.subjectName, { color: colors.primary }]}>
-              {schedule.department.name}
-            </Text>
-          ))}
-          {item.exam_schedules.length > 3 && (
-            <Text style={[styles.moreSubjects, { color: colors.textSecondary }]}>
-              +{item.exam_schedules.length - 3} more
-            </Text>
-          )}
+      {Array.isArray(item.exam_schedules) && item.exam_schedules.length > 0 && (
+        <View style={styles.schedulePreview}>
+          <Text style={[styles.scheduleTitle, { color: colors.textPrimary }]}>
+            Subjects ({item.exam_schedules.length}):
+          </Text>
+          <View style={styles.subjectsList}>
+            {item.exam_schedules.slice(0, 3).map((schedule, index) => (
+              <Text key={index} style={[styles.subjectName, { color: colors.primary }]}>
+                {schedule.department?.name || 'Subject'}
+              </Text>
+            ))}
+            {item.exam_schedules.length > 3 && (
+              <Text style={[styles.moreSubjects, { color: colors.textSecondary }]}>
+                +{item.exam_schedules.length - 3} more
+              </Text>
+            )}
+          </View>
         </View>
-      </View>
+      )}
     </TouchableOpacity>
   );
 
@@ -281,6 +305,15 @@ export default function StudentExamTimetableScreen() {
               onValueChange={(value) => setSelectedExamType(value === 0 ? null : value)}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                onPress={handleResetFilters}
+                style={[styles.resetButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>↺ Reset</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -322,11 +355,13 @@ export default function StudentExamTimetableScreen() {
             />
           }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No exams found for the selected criteria
-              </Text>
-            </View>
+            <EmptyState
+              icon="📝"
+              title="No Exams Found"
+              description={hasActiveFilters ? "No exams match your selected filters." : "No exams scheduled for this branch and academic year."}
+              actionText={hasActiveFilters ? "Reset Filters" : undefined}
+              onAction={hasActiveFilters ? handleResetFilters : undefined}
+            />
           }
         />
       )}
@@ -485,6 +520,18 @@ const styles = StyleSheet.create({
   moreSubjects: {
     fontSize: 12,
     fontStyle: 'italic',
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignSelf: 'center',
+    marginLeft: 8,
+  },
+  resetButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   emptyContainer: {
     flex: 1,

@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
@@ -17,6 +18,8 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
+import { EmptyState } from '@/components/EmptyState';
+import { SkeletonList } from '@/components/loading';
 import { useTotalFeeSummary, useStandards } from '@/hooks/useApi';
 
 interface FeeItem {
@@ -55,17 +58,27 @@ export default function StudentFeeListScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStandard, setSelectedStandard] = useState<number | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
-  const globalFilters = useGlobalFilters();
-  const branches = globalFilters && 'branches' in globalFilters ? globalFilters.branches : [];
-  const academicYears = globalFilters && 'academicYears' in globalFilters ? globalFilters.academicYears : [];
-
 
   const {
     selectedBranch,
     selectedAcademicYear,
+    branches,
+    academicYears,
     setSelectedBranch,
-    setSelectedAcademicYear
+    setSelectedAcademicYear,
+    resetFilters,
   } = useGlobalFilters();
+
+  const handleResetAllFilters = () => {
+    setSearchQuery('');
+    setSelectedStandard(null);
+    setSelectedStatus('all');
+    resetFilters();
+  };
+
+  const hasActiveFilters = Boolean(
+    searchQuery || selectedStandard || selectedStatus !== 'all'
+  );
 
   // API parameters
   const apiParams = useMemo(() => ({
@@ -128,60 +141,84 @@ export default function StudentFeeListScreen() {
   };
 
   const handleViewDetails = (item: FeeItem) => {
-    router.push(`/finance/student-fee-details?id=${item.id}`);
+    router.push(`/finance/student-fee-details?id=${item.id}&userId=${item.id}`);
   };
 
-  const renderFeeItem = (item: FeeItem) => (
-    <TouchableOpacity
-      key={`fee-card-${item.id}`}
-      style={[styles.feeCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      onPress={() => handleViewDetails(item)}
-    >
-      <View style={styles.feeHeader}>
-        <Text style={[styles.studentName, { color: colors.textPrimary }]}>
-          {item.student_name}
-        </Text>
-        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
-          <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-            {item.status?.toUpperCase()}
-          </Text>
-        </View>
-      </View>
+  const renderFeeItem = (item: FeeItem) => {
+    const studentName = item.student_name ||
+      (item.student?.user?.first_name ? `${item.student.user.first_name} ${item.student.user.last_name || ''}`.trim() : `Student #${item.id}`);
+    const stdName = item.standard || item.student?.standard?.name || 'Standard';
+    const secName = item.section || item.student?.section?.name || 'A';
+    const total = item.total_fee || item.total_amount || 0;
+    const paid = item.paid_amount !== undefined ? item.paid_amount : (total - (item.pending_amount || item.due_amount || 0));
+    const pending = item.pending_amount !== undefined ? item.pending_amount : (item.due_amount !== undefined ? item.due_amount : total - paid);
+    const rawStatus = item.status || item.payment_status || (pending <= 0 ? 'paid' : paid > 0 ? 'partial' : 'pending');
+    const statusUpper = rawStatus.toUpperCase();
 
-      <View style={styles.feeDetails}>
-        <Text style={[styles.classInfo, { color: colors.textSecondary }]}>
-          {item.standard} - {item.section}
-        </Text>
-
-        <View style={styles.amountRow}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Total Fee:</Text>
-          <Text style={[styles.amount, { color: colors.textPrimary }]}>
-            ₹{item.total_fee?.toLocaleString() || 0}
-          </Text>
-        </View>
-
-        <View style={styles.amountRow}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Paid:</Text>
-          <Text style={[styles.amount, { color: '#4CAF50' }]}>
-            ₹{item.paid_amount?.toLocaleString() || 0}
-          </Text>
-        </View>
-
-        <View style={styles.amountRow}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Pending:</Text>
-          <Text style={[styles.amount, { color: '#F44336' }]}>
-            ₹{item.pending_amount?.toLocaleString() || 0}
-          </Text>
+    return (
+      <TouchableOpacity
+        key={`fee-card-${item.id}`}
+        style={[styles.feeCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        onPress={() => handleViewDetails(item)}
+        activeOpacity={0.7}
+      >
+        <View style={styles.feeHeader}>
+          <View>
+            <Text style={[styles.studentName, { color: colors.textPrimary }]}>
+              {studentName}
+            </Text>
+            {item.student?.admission_number && (
+              <Text style={[styles.admissionNumber, { color: colors.textSecondary }]}>
+                #{item.student.admission_number}
+              </Text>
+            )}
+          </View>
+          <View style={[styles.statusBadge, { backgroundColor: getStatusColor(statusUpper) + '20' }]}>
+            <Text style={[styles.statusText, { color: getStatusColor(statusUpper) }]}>
+              {statusUpper}
+            </Text>
+          </View>
         </View>
 
-        {item.due_date && (
-          <Text style={[styles.dueDate, { color: colors.textSecondary }]}>
-            Due: {new Date(item.due_date).toLocaleDateString()}
-          </Text>
-        )}
-      </View>
-    </TouchableOpacity>
-  );
+        <View style={styles.feeDetails}>
+          <View style={styles.feeRow}>
+            <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Class:</Text>
+            <Text style={[styles.feeValue, { color: colors.textPrimary }]}>
+              {stdName} - {secName}
+            </Text>
+          </View>
+
+          <View style={styles.feeRow}>
+            <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Total Amount:</Text>
+            <Text style={[styles.feeValue, { color: colors.textPrimary, fontWeight: '600' }]}>
+              ₹{total.toLocaleString()}
+            </Text>
+          </View>
+
+          <View style={styles.feeRow}>
+            <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Paid Amount:</Text>
+            <Text style={[styles.feeValue, { color: '#10B981', fontWeight: '600' }]}>
+              ₹{paid.toLocaleString()}
+            </Text>
+          </View>
+
+          <View style={styles.feeRow}>
+            <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Due Amount:</Text>
+            <Text style={[styles.feeValue, { color: '#EF4444', fontWeight: '700' }]}>
+              ₹{pending.toLocaleString()}
+            </Text>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={[styles.viewButton, { borderColor: colors.primary }]}
+          onPress={() => handleViewDetails(item)}
+        >
+          <Text style={[styles.viewButtonText, { color: colors.primary }]}>View Details</Text>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    );
+  };
 
   if (loading) {
     return (
@@ -258,6 +295,19 @@ export default function StudentFeeListScreen() {
               onValueChange={(value) => setSelectedStatus(value.toString())}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                style={[styles.resetButton, { borderColor: colors.border }]}
+                onPress={handleResetAllFilters}
+                accessibilityRole="button"
+                accessibilityLabel="Reset filters"
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>
+                  ↺ Reset
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -280,8 +330,15 @@ export default function StudentFeeListScreen() {
         />
       </View>
 
-      <ScrollView
+      <FlatList
+        data={filteredData}
+        keyExtractor={(item, index) => item.id ? String(item.id) : String(index)}
+        renderItem={({ item }) => renderFeeItem(item)}
         style={styles.content}
+        contentContainerStyle={{ paddingBottom: 32 }}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={5}
         refreshControl={
           <RefreshControl
             refreshing={loading}
@@ -290,92 +347,32 @@ export default function StudentFeeListScreen() {
             tintColor={colors.primary}
           />
         }
-      >
-        {error && (
-          <View style={[styles.errorCard, { backgroundColor: '#FFEBEE', borderColor: '#F44336' }]}>
-            <Text style={[styles.errorText, { color: '#C62828' }]}>{error}</Text>
-            <TouchableOpacity onPress={handleRefresh} style={styles.retryButton}>
-              <Text style={[styles.retryText, { color: colors.primary }]}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-          Fee Summary ({filteredData.length} students)
-        </Text>
-
-        {filteredData.map((fee, index) => (
-          <TouchableOpacity
-            key={`fee-item-${fee.id}-${index}`}
-            style={[styles.feeCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            onPress={() => handleViewDetails(fee)}
-          >
-            <View style={styles.feeHeader}>
-              <View>
-                <Text style={[styles.studentName, { color: colors.textPrimary }]}>
-                  {fee?.user_name}
-                </Text>
-                <Text style={[styles.admissionNumber, { color: colors.textSecondary }]}>
-                  #{fee.admission_number}
-                </Text>
+        ListHeaderComponent={
+          <>
+            {error && (
+              <View style={[styles.errorCard, { backgroundColor: '#FFEBEE', borderColor: '#F44336' }]}>
+                <Text style={[styles.errorText, { color: '#C62828' }]}>{error}</Text>
+                <TouchableOpacity onPress={handleRefresh} style={styles.retryButton}>
+                  <Text style={[styles.retryText, { color: colors.primary }]}>Retry</Text>
+                </TouchableOpacity>
               </View>
-              <View style={[styles.statusBadge, { backgroundColor: getStatusColor(fee.pending_fee < 0 ? 'PAID' : fee.pending_fee === 0 ? 'PARTIAL' : 'PENDING') + '20' }]}>
-                <Text style={[styles.statusText, { color: getStatusColor(fee.pending_fee < 0 ? 'PAID' : fee.pending_fee === 0 ? 'PARTIAL' : 'PENDING') }]}>
-                  {fee.pending_fee < 0 ? 'PAID' : fee.pending_fee === 0 ? 'PARTIAL' : 'PENDING'}
-                </Text>
-              </View>
-            </View>
+            )}
 
-            <View style={styles.feeDetails}>
-              <View style={styles.feeRow}>
-                <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Class:</Text>
-                <Text style={[styles.feeValue, { color: colors.textPrimary }]}>
-                  {fee.standard || 'N/A'} - {fee.section || 'N/A'}
-                </Text>
-              </View>
-
-              <View style={styles.feeRow}>
-                <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Total Amount:</Text>
-                <Text style={[styles.feeValue, { color: colors.textPrimary }]}>
-                  ₹{fee.totalfee?.toLocaleString() || '0'}
-                </Text>
-              </View>
-
-              <View style={styles.feeRow}>
-                <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Paid Amount:</Text>
-                <Text style={[styles.feeValue, { color: colors.success || '#10B981' }]}>
-                  ₹{(fee.totalfee - fee.pending_fee)?.toLocaleString() || '0'}
-                </Text>
-              </View>
-
-              <View style={styles.feeRow}>
-                <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>Due Amount:</Text>
-                <Text style={[styles.feeValue, { color: colors.error || '#EF4444' }]}>
-                  ₹{fee.pending_fee?.toLocaleString() || '0'}
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.viewButton, { borderColor: colors.primary }]}
-              onPress={() => {
-                console.log("View Details pressed for fee:", fee.id);
-                handleViewDetails(fee);
-              }}
-            >
-              <Text style={[styles.viewButtonText, { color: colors.primary }]}>View Details</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        ))}
-
-        {filteredData.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              No fee data found for the selected criteria
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Fee Summary ({filteredData.length} students)
             </Text>
-          </View>
-        )}
-      </ScrollView>
+          </>
+        }
+        ListEmptyComponent={
+          <EmptyState
+            icon="💰"
+            title="No Fee Records Found"
+            description={hasActiveFilters ? "No fee records match your active search or filter criteria." : "No fee records available for this branch and academic year."}
+            actionText={hasActiveFilters ? "Reset Filters" : undefined}
+            onAction={handleResetAllFilters}
+          />
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -417,6 +414,18 @@ const styles = StyleSheet.create({
   },
   filtersLabel: {
     fontSize: 14,
+    fontWeight: '600',
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  resetButtonText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   searchContainer: {

@@ -100,19 +100,36 @@ export default function InventoryDashboardScreen() {
 
     const totalQuantity = inventoryItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
     const availableQuantity = inventoryItems.reduce((sum, item) => {
-      const issuedQuantity = item.inventory_tracking?.reduce((trackSum, track) => {
-        return track.status === 'Issued' ? trackSum + track.quantity : trackSum;
-      }, 0) || 0;
-      return sum + (item.quantity - issuedQuantity);
+      const tracks = item.inventory_tracking || [];
+      const issued = tracks
+        .filter((t: any) => ['issued', 'damaged'].includes(String(t.status || '').toLowerCase()))
+        .reduce((s: number, t: any) => s + (t.quantity || 0), 0);
+      const returned = tracks
+        .filter((t: any) => String(t.status || '').toLowerCase() === 'returned')
+        .reduce((s: number, t: any) => s + (t.quantity || 0), 0);
+      const netIssued = Math.max(0, issued - returned);
+      return sum + Math.max(0, (item.quantity || 0) - netIssued);
     }, 0);
 
-    const toBeReceived = inventoryItems.filter(item => item.status === 'Not-Available').length;
+    const lowStockCount = inventoryItems.filter((item: any) => {
+      const tracks = item.inventory_tracking || [];
+      const issued = tracks
+        .filter((t: any) => ['issued', 'damaged'].includes(String(t.status || '').toLowerCase()))
+        .reduce((s: number, t: any) => s + (t.quantity || 0), 0);
+      const returned = tracks
+        .filter((t: any) => String(t.status || '').toLowerCase() === 'returned')
+        .reduce((s: number, t: any) => s + (t.quantity || 0), 0);
+      const avail = Math.max(0, (item.quantity || 0) - Math.max(0, issued - returned));
+      return avail <= (item.minimum_stock || 5);
+    }).length;
+
+    const toBeReceived = lowStockCount;
 
     const suppliers = new Set(inventoryItems.map(item => item.inventory_type?.name).filter(Boolean));
     const categories = new Set(inventoryItems.map(item => item.inventory_type?.type).filter(Boolean));
 
     // Category distribution
-    const categoryMap = {};
+    const categoryMap: Record<string, number> = {};
     inventoryItems.forEach(item => {
       const category = item.inventory_type?.type || 'Others';
       categoryMap[category] = (categoryMap[category] || 0) + item.quantity;
@@ -126,7 +143,7 @@ export default function InventoryDashboardScreen() {
     }));
 
     // Status distribution
-    const statusMap = {};
+    const statusMap: Record<string, number> = {};
     inventoryItems.forEach(item => {
       const status = item.status || 'Unknown';
       statusMap[status] = (statusMap[status] || 0) + 1;
@@ -140,10 +157,10 @@ export default function InventoryDashboardScreen() {
     }));
 
     // Recent activity (from inventory tracking)
-    const recentActivity = [];
+    const recentActivity: any[] = [];
     inventoryItems.forEach(item => {
       if (item.inventory_tracking && item.inventory_tracking.length > 0) {
-        item.inventory_tracking.forEach(track => {
+        item.inventory_tracking.forEach((track: any) => {
           recentActivity.push({
             id: `${item.id}-${track.id}`,
             item: item.name,
@@ -157,7 +174,7 @@ export default function InventoryDashboardScreen() {
     });
 
     // Sort by date (most recent first)
-    recentActivity.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    recentActivity.sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     return {
       quantityInHand: availableQuantity,
@@ -202,11 +219,11 @@ export default function InventoryDashboardScreen() {
       icon: '📦',
     },
     {
-      title: 'To Be Received',
+      title: 'Low Stock Alerts',
       value: dashboardMetrics.toBeReceived.toString(),
-      subtitle: 'Pending items',
+      subtitle: 'Items at/below min stock',
       color: '#F59E0B',
-      icon: '⏳',
+      icon: '⚠️',
     },
     {
       title: 'Total Suppliers',
@@ -359,7 +376,8 @@ export default function InventoryDashboardScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Inventory Dashboard"
-        onMenuPress={() => setDrawerVisible(true)}
+        showBack={true}
+        fallbackUrl="/inventory"
         onNotificationsPress={() => router.push("/(tabs)/notifications")}
         onSettingsPress={() => router.push("/(tabs)/settings")}
       />

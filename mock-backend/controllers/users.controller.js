@@ -17,6 +17,13 @@ let studentDetails = { ...mockStudentDetails };
 // Users
 function getUsers(req, res) {
   let filtered = [...users];
+
+  // If user cannot view all branches (e.g. Branch Admin), scope user administration to their assigned branch
+  const user = req.user || req.persona;
+  if (user && !user.is_superuser && !user.permissions?.canViewAllBranches && user.branch?.id) {
+    filtered = filtered.filter((u) => !u.branch || u.branch.id === user.branch.id);
+  }
+
   if (req.query.search) {
     const q = req.query.search.toLowerCase();
     filtered = filtered.filter(
@@ -122,6 +129,19 @@ function createDesignation(req, res) {
 function getStudentDetails(req, res) {
   const id = parseInt(req.params.id, 10);
   const details = studentDetails[id] || studentDetails[1];
+
+  // Cross-tenant organization isolation
+  const user = req.user || req.persona;
+  if (user && !user.is_superuser && user.organization?.id) {
+    const studentOrgId = details.organization?.id || 1;
+    if (studentOrgId !== user.organization.id) {
+      return res.status(403).json({
+        error: 'Forbidden',
+        detail: `Access denied. You do not have permission to access student records belonging to Organization ${studentOrgId}.`,
+      });
+    }
+  }
+
   return res.json(details);
 }
 

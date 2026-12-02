@@ -1,61 +1,34 @@
+/**
+ * Legacy _mock route redirect
+ * Redirects legacy /_mock/analytics to canonical /(tabs)/analytics
+ * Preserves query parameters and avoids redirect loops via router.replace
+ */
 
-// MOCK SCREEN - NOT USED IN PROD
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useTheme } from '@/contexts/ThemeContext';
-import { TopBar } from '@/components/TopBar';
-import { SideDrawer } from '@/components/SideDrawer';
+import React, { useEffect } from 'react';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 
-export default function AnalyticsScreen() {
-  const { colors } = useTheme();
+export default function MockAnalyticsRedirect() {
   const router = useRouter();
-  const [drawerVisible, setDrawerVisible] = useState(false);
+  const params = useLocalSearchParams();
+
+  useEffect(() => {
+    const hasParams = Object.keys(params).length > 0;
+    router.replace(hasParams ? { pathname: '/(tabs)/analytics', params: params as any } : '/(tabs)/analytics');
+  }, []);
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <TopBar
-        title="Analytics"
-        onMenuPress={() => setDrawerVisible(true)}
-        onNotificationsPress={() => router.push('/(tabs)/notifications')}
-        onSettingsPress={() => router.push('/(tabs)/settings')}
-      />
-
-      <SideDrawer
-        visible={drawerVisible}
-        onClose={() => setDrawerVisible(false)}
-      />
-
-      <View style={styles.content}>
-        <Text style={[styles.mockText, { color: colors.textSecondary }]}>
-          MOCK SCREEN - Analytics functionality to be implemented
-        </Text>
-      </View>
-    </SafeAreaView>
+    <View style={styles.container}>
+      <ActivityIndicator size="small" color="#2563EB" />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  content: {
-    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
-  },
-  mockText: {
-    fontSize: 16,
-    textAlign: 'center',
-    fontStyle: 'italic',
+    backgroundColor: '#FFFFFF',
   },
 });

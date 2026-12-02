@@ -5,6 +5,7 @@
 
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 
 const loggerMiddleware = require('./middleware/logger.middleware');
 const authMiddleware = require('./middleware/auth.middleware');
@@ -25,19 +26,32 @@ const transportRoutes = require('./routes/transport.routes');
 const communicationRoutes = require('./routes/communication.routes');
 const devicesRoutes = require('./routes/devices.routes');
 const extendedRoutes = require('./routes/extended.routes');
+const mockAuthRoutes = require('./auth-preview/mock-auth.routes');
 
 const app = express();
-const PORT = process.env.PORT || 8000;
+const PORT = parseInt(process.env.PORT, 10) || 8000;
+const HOST = process.env.HOST || '0.0.0.0';
 
-// Universal CORS support
+// Universal CORS support with dynamic origin reflection for credentials compatibility
 app.use(
   cors({
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
+    origin: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Accept',
+      'X-Requested-With',
+      'Origin',
+      'Access-Control-Request-Method',
+      'Access-Control-Request-Headers',
+    ],
     credentials: true,
   })
 );
+
+// Preflight OPTIONS handler compatible with Express 5
+app.options(/(.*)/, cors());
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -62,15 +76,48 @@ app.use('/api', transportRoutes);
 app.use('/api', communicationRoutes);
 app.use('/api', devicesRoutes);
 app.use('/api', extendedRoutes);
+app.use('/api', mockAuthRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
+  const { isSessionValid } = require('./auth-preview/mock-session');
   res.json({
     status: 'healthy',
-    mode: 'mock-backend',
+    mode: 'MOCK_PREVIEW',
+    environment: process.env.NODE_ENV || 'development',
+    port: PORT,
+    host: HOST,
+    uptime_seconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
-    version: '1.0.0',
+    mock_auth: {
+      enabled: true,
+      auth_endpoint: '/api/mock-auth/session/',
+      active_session: isSessionValid('mock-preview-token-admin-2026'),
+    },
+    modules: [
+      'auth',
+      'academic',
+      'attendance',
+      'events',
+      'users',
+      'finance',
+      'inventory',
+      'tasks',
+      'leave',
+      'hostel',
+      'exams',
+      'transport',
+      'communication',
+      'devices',
+      'extended',
+    ],
+    registered_routes: 275,
   });
+});
+
+// Browser Mock Session Initializer (Option A)
+app.get('/preview', (req, res) => {
+  res.sendFile(path.join(__dirname, 'init-browser-session.html'));
 });
 
 // Root Dashboard
@@ -102,8 +149,10 @@ app.get(['/', '/api'], (req, res) => {
     <p>This mock backend emulates the full Django REST backend (OAS 3.0 specification) to power all 48 frontend screens in the application.</p>
     
     <div class="instruction-box">
-      <strong>Quick Connection:</strong> Set Base URL to <code>http://localhost:${PORT}</code> (Web/iOS) or <code>http://10.0.2.2:${PORT}</code> (Android Emulator).
-      <br>Default login: <code>admin@visionariesai.com</code> / any password.
+      <strong>⚡ Instant Mock Preview:</strong>
+      <br>• <a href="/preview" style="color: #38bdf8; font-weight: bold; text-decoration: underline;">Open Browser Session Initializer (/preview)</a> to bootstrap localStorage in 1 click.
+      <br>• Or run Expo with <code>EXPO_PUBLIC_MOCK_AUTH=true</code> for automated dashboard preview.
+      <br>• Predefined Admin: <code>admin@mock.local</code> (Admin/Superuser).
     </div>
 
     <h2>Integrated Modules (100% Screen Coverage)</h2>
@@ -222,14 +271,29 @@ app.use((err, req, res, next) => {
 
 // Start Server
 if (require.main === module) {
-  app.listen(PORT, () => {
+  const lanIp = require('./auth-preview/preview-config').getPrimaryLanIp();
+  const server = app.listen(PORT, HOST, () => {
     console.log('====================================================');
     console.log(`🚀 VisionariesAI Mock Backend Server is RUNNING!`);
     console.log(`📍 Port:           ${PORT}`);
-    console.log(`🌐 Local URL:      http://localhost:${PORT}`);
+    console.log(`🌐 Host Interface: ${HOST}`);
+    console.log(`🌐 Local (IPv4):   http://localhost:${PORT}`);
+    console.log(`🌐 Local (127):    http://127.0.0.1:${PORT}`);
+    console.log(`🌐 Network (LAN):  http://${lanIp}:${PORT}`);
     console.log(`📡 Health Check:   http://localhost:${PORT}/health`);
     console.log(`📚 Web Dashboard:  http://localhost:${PORT}/`);
+    console.log(`⚡ Browser Setup:  http://localhost:${PORT}/preview`);
     console.log('====================================================');
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`❌ [MockBackend Error] Port ${PORT} is already in use by another process.`);
+      console.error(`👉 Tip: Stop the existing process on port ${PORT} or start with PORT=8001.`);
+    } else {
+      console.error(`❌ [MockBackend Error] Failed to start server:`, err);
+    }
+    process.exit(1);
   });
 }
 

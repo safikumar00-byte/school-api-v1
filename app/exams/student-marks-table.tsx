@@ -82,8 +82,8 @@ export default function StudentMarksTableScreen() {
   };
 
   const marksParams = useMemo(() => ({
-    branch: selectedBranch,
-    academic_year: selectedAcademicYear,
+    branch: selectedBranch || undefined,
+    academic_year: selectedAcademicYear || undefined,
     ...(selectedStandard && { standard: selectedStandard }),
     ...(selectedSection && { section: selectedSection }),
     ...(selectedExamType && { exam_type: selectedExamType }),

@@ -1,11 +1,56 @@
 import axios, { AxiosInstance, AxiosRequestConfig } from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  clearOfflineCache,
+  isNetworkError,
+  reportNetworkFailure,
+  reportNetworkSuccess,
+  setOfflineCacheScope,
+} from "./offlineCache";
 
-interface PaginatedResponse<T> {
+export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
   previous: string | null;
   results: T[];
+}
+
+/**
+ * Safely extracts an array from either a raw array or a DRF paginated envelope ({ results: [...] }).
+ * Returns defaultValue if data is undefined or not a list.
+ */
+export function extractArrayData<T = any>(data: any, defaultValue: T[] = []): T[] {
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.results)) return data.results;
+  return defaultValue;
+}
+
+/**
+ * Safely normalizes paginated response structure while preserving count, next, previous metadata.
+ */
+export function extractPaginatedData<T = any>(data: any): PaginatedResponse<T> {
+  if (data && Array.isArray(data.results)) {
+    return {
+      count: typeof data.count === 'number' ? data.count : data.results.length,
+      next: data.next || null,
+      previous: data.previous || null,
+      results: data.results,
+    };
+  }
+  if (Array.isArray(data)) {
+    return {
+      count: data.length,
+      next: null,
+      previous: null,
+      results: data,
+    };
+  }
+  return {
+    count: 0,
+    next: null,
+    previous: null,
+    results: [],
+  };
 }
 
 // Define a generic ApiResponse type for consistency
@@ -18,7 +63,26 @@ interface ApiError {
 }
 
 class ApiService {
-  private api: AxiosInstance;
+  public api: AxiosInstance;
+  private onUnauthorized: (() => void) | null = null;
+  private handlingUnauthorized = false;
+
+  setOnUnauthorized(handler: (() => void) | null) {
+    this.onUnauthorized = handler;
+  }
+
+  setCacheScope(userId?: string | number | null, orgId?: string | number | null) {
+    setOfflineCacheScope(userId, orgId);
+  }
+
+  async checkHealth(): Promise<boolean> {
+    try {
+      const response = await this.api.get("/health", { timeout: 4000 });
+      return response.status >= 200 && response.status < 500;
+    } catch {
+      return false;
+    }
+  }
 
   constructor() {
     this.api = axios.create({
@@ -38,33 +102,17 @@ class ApiService {
           if (token) {
             config.headers.Authorization = `Token ${token}`;
           } else {
-            // For development, provide a demo token if available
-            console.warn("No auth token found. Some API calls may fail.");
-
-            // Check if this is a public endpoint that doesn't require auth
-            const publicEndpoints = [
-              "/api/academic-years/",
-              "/api/branches/",
-              "/api/departments/",
-              "/api/standards/",
-              "/api/sections/",
-            ];
-            const isPublicEndpoint = publicEndpoints.some((endpoint) =>
-              config.url?.includes(endpoint),
-            );
-
-            if (!isPublicEndpoint) {
-              // Add a demo token for development if available
-              const demoToken = "35ffe211b31b6c6fa5ae8823f43ecf8c3d032cdc";
-              if (demoToken) {
-                config.headers.Authorization = `Token ${demoToken}`;
-              }
-            }
+            // No auth token found; do not inject any hardcoded fallback credentials
+            // Public endpoints succeed; protected endpoints will properly return 401 Unauthorized
           }
 
-          // Fallback to demo server if no base URL is set
+          // Fallback to mock server if mock preview enabled, otherwise demo server fallback
           if (!baseUrl) {
-            baseUrl = "https://vai.dev.sms.visionariesai.com"; // Demo server fallback
+            if (__DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === "true") {
+              baseUrl = "http://localhost:8000";
+            } else {
+              baseUrl = "https://vai.dev.sms.visionariesai.com"; // Demo server fallback
+            }
           }
 
           if (baseUrl) {
@@ -86,17 +134,41 @@ class ApiService {
       },
     );
 
-    // Response interceptor for error handling
+    // Response interceptor for error handling & network resilience
     this.api.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        reportNetworkSuccess();
+        return response;
+      },
       async (error) => {
-        console.error("API Error:", error.response?.data || error.message);
+        const status = error.response?.status;
+        const errorDetail = error.response?.data?.detail || error.response?.data?.message || error.message;
+        console.warn(`[API] HTTP ${status || 'ERR'}: ${error.config?.method?.toUpperCase()} ${error.config?.url} - ${errorDetail}`);
 
-        // Handle authentication errors
-        if (error.response?.status === 401) {
-          // Clear stored auth data
-          await AsyncStorage.multiRemove(["auth_token", "user_data"]);
-          // The app will handle redirecting to login through AuthContext
+        if (isNetworkError(error)) {
+          reportNetworkFailure(error);
+        } else if (typeof status === "number") {
+          // Receiving an HTTP error status means the server is reachable
+          reportNetworkSuccess();
+        }
+
+        // Handle authentication errors on protected endpoints
+        const reqUrl = String(error.config?.url || "");
+        const isPublicAuthCall =
+          reqUrl.includes("/api/get-token") || reqUrl.includes("/api/organisations/validate-email");
+        if (status === 401 && !isPublicAuthCall) {
+          await AsyncStorage.multiRemove(["auth_token", "user_data", "mock_persona_id"]);
+          await clearOfflineCache();
+          if (this.onUnauthorized && !this.handlingUnauthorized) {
+            this.handlingUnauthorized = true;
+            try {
+              this.onUnauthorized();
+            } finally {
+              setTimeout(() => {
+                this.handlingUnauthorized = false;
+              }, 1000);
+            }
+          }
         }
 
         return Promise.reject(error);
@@ -641,6 +713,11 @@ class ApiService {
     return response.data;
   }
 
+  async createFeePayment(data: any): Promise<any> {
+    const response = await this.api.post("/api/fee-payments/", data);
+    return response.data;
+  }
+
   // Fee Dashboard Analytics
   async getFeeDashboardAnalytics(params?: any): Promise<any> {
     const response = await this.api.get(
@@ -907,7 +984,7 @@ class ApiService {
   // Tasks Management
   async getTasks(params?: any): Promise<any[]> {
     const response = await this.api.get("/api/tasks_create/", { params });
-    return response.data;
+    return extractArrayData(response.data);
   }
 
   async createTask(data: any): Promise<any> {
@@ -1159,33 +1236,471 @@ class ApiService {
     return response.data;
   }
 
-  // // Class Attendance
-  // async getClassAttendance(params?: any): Promise<PaginatedResponse<any>> {
-  //   const response = await this.api.get("/api/class-attendance/", { params });
-  //   return response.data;
-  // }
+  // Class Attendance
+  async getClassAttendance(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/class-attendance/", { params });
+    return response.data;
+  }
 
-  // async createClassAttendance(data: any): Promise<any> {
-  //   const response = await this.api.post("/api/class-attendance/", data);
-  //   return response.data;
-  // }
+  async createClassAttendance(data: any): Promise<any> {
+    const response = await this.api.post("/api/class-attendance/", data);
+    return response.data;
+  }
 
-  // // Staff Attendance
-  // async getStaffAttendance(params?: any): Promise<PaginatedResponse<any>> {
-  //   const response = await this.api.get("/api/staff-attendance/", { params });
-  //   return response.data;
-  // }
+  // Staff Attendance
+  async getStaffAttendance(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/staff-attendance/", { params });
+    return response.data;
+  }
 
-  // async createStaffAttendance(data: any): Promise<any> {
-  //   const response = await this.api.post("/api/staff-attendance/", data);
-  //   return response.data;
-  // }
+  async createStaffAttendance(data: any): Promise<any> {
+    const response = await this.api.post("/api/staff-attendance/", data);
+    return response.data;
+  }
 
   // Attendance Dashboard
   async getAttendanceAnalytics(params?: any): Promise<any> {
     const response = await this.api.get("/api/attendance-analytics/", {
       params,
     });
+    return response.data;
+  }
+
+  // Invoices Management
+  async getInvoices(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/invoices/", { params });
+    return response.data;
+  }
+
+  async createInvoice(data: any): Promise<any> {
+    const response = await this.api.post("/api/invoices/", data);
+    return response.data;
+  }
+
+  async updateInvoice(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/invoices/${id}/`, data);
+    return response.data;
+  }
+
+  // Expense Claims
+  async getExpenseClaims(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/expenses/", { params });
+    return response.data;
+  }
+
+  async createExpenseClaim(data: any): Promise<any> {
+    const response = await this.api.post("/api/expenses/", data);
+    return response.data;
+  }
+
+  async updateExpenseClaim(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/expenses/${id}/`, data);
+    return response.data;
+  }
+
+  // Wallet Management
+  async getWalletBalance(): Promise<any> {
+    const response = await this.api.get("/api/wallet/balance/");
+    return response.data;
+  }
+
+  async getWalletTransactions(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/wallet/transactions/", { params });
+    return response.data;
+  }
+
+  async topupWallet(data: { amount: number }): Promise<any> {
+    const response = await this.api.post("/api/wallet/topup/", data);
+    return response.data;
+  }
+
+  // Payroll Management
+  async getPayrollRecords(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/payroll/", { params });
+    return response.data;
+  }
+
+  async createPayrollRecord(data: any): Promise<any> {
+    const response = await this.api.post("/api/payroll/", data);
+    return response.data;
+  }
+
+  async updatePayrollRecord(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/payroll/${id}/`, data);
+    return response.data;
+  }
+
+  // Income Management
+  async getIncomeRecords(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/income/", { params });
+    return response.data;
+  }
+
+  async createIncomeRecord(data: any): Promise<any> {
+    const response = await this.api.post("/api/income/", data);
+    return response.data;
+  }
+
+  // Money Requests (Petty Cash / Budget)
+  async getMoneyRequests(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/money-requests/", { params });
+    return response.data;
+  }
+
+  async createMoneyRequest(data: any): Promise<any> {
+    const response = await this.api.post("/api/money-requests/", data);
+    return response.data;
+  }
+
+  async updateMoneyRequest(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/money-requests/${id}/`, data);
+    return response.data;
+  }
+
+  // Academic Classes, Classrooms, Timetables & Online Classes
+  async getAcademicClasses(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/classes/", { params });
+    return response.data;
+  }
+
+  async createAcademicClass(data: any): Promise<any> {
+    const response = await this.api.post("/api/classes/", data);
+    return response.data;
+  }
+
+  async updateAcademicClass(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/classes/${id}/`, data);
+    return response.data;
+  }
+
+  async getClassrooms(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/classrooms/", { params });
+    return response.data;
+  }
+
+  async createClassroom(data: any): Promise<any> {
+    const response = await this.api.post("/api/classrooms/", data);
+    return response.data;
+  }
+
+  async updateClassroom(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/classrooms/${id}/`, data);
+    return response.data;
+  }
+
+  async deleteClassroom(id: number | string): Promise<void> {
+    await this.api.delete(`/api/classrooms/${id}/`);
+  }
+
+  async getClassTimetable(params?: any): Promise<any> {
+    const response = await this.api.get("/api/class-timetable/", { params });
+    return response.data;
+  }
+
+  async updateClassTimetable(data: {
+    class_name: string;
+    day: string;
+    period_index: number;
+    slot: any;
+  }): Promise<any> {
+    const response = await this.api.put("/api/class-timetable/", data);
+    return response.data;
+  }
+
+  async getOnlineClasses(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/online-classes/", { params });
+    return response.data;
+  }
+
+  async createOnlineClass(data: any): Promise<any> {
+    const response = await this.api.post("/api/online-classes/", data);
+    return response.data;
+  }
+
+  async updateOnlineClass(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/online-classes/${id}/`, data);
+    return response.data;
+  }
+
+  async deleteOnlineClass(id: number | string): Promise<void> {
+    await this.api.delete(`/api/online-classes/${id}/`);
+  }
+
+  // Examinations, Questions, Marks & Performance
+  async createExamSchedule(data: any): Promise<any> {
+    const response = await this.api.post("/api/exam-timetable/", data);
+    return response.data;
+  }
+
+  async updateExamSchedule(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/exam-timetable/${id}/`, data);
+    return response.data;
+  }
+
+  async deleteExamSchedule(id: number | string): Promise<void> {
+    await this.api.delete(`/api/exam-timetable/${id}/`);
+  }
+
+  async getQuestions(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/questions/", { params });
+    return response.data;
+  }
+
+  async createQuestion(data: any): Promise<any> {
+    const response = await this.api.post("/api/questions/", data);
+    return response.data;
+  }
+
+  async deleteQuestion(id: number | string): Promise<void> {
+    await this.api.delete(`/api/questions/${id}/`);
+  }
+
+  async createStudentMark(data: any): Promise<any> {
+    const response = await this.api.post("/api/student-exam-marks/", data);
+    return response.data;
+  }
+
+  async updateStudentMark(id: number | string, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/student-exam-marks/${id}/`, data);
+    return response.data;
+  }
+
+  async deleteStudentMark(id: number | string): Promise<void> {
+    await this.api.delete(`/api/student-exam-marks/${id}/`);
+  }
+
+  async getStudentPerformance(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/student-performance/", { params });
+    return response.data;
+  }
+
+  async getTeacherPerformance(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/teacher-performance/", { params });
+    return response.data;
+  }
+
+  // Notifications Actions
+  async markNotificationRead(id: number, is_read = true): Promise<any> {
+    const response = await this.api.patch(`/api/notifications/${id}/`, { is_read });
+    return response.data;
+  }
+
+  async markAllNotificationsRead(): Promise<any> {
+    const response = await this.api.post("/api/notifications/mark-all-read/");
+    return response.data;
+  }
+
+  // Extended Transport Management
+  async updateVehicle(id: number, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/transport-vehicles/${id}/`, data);
+    return response.data;
+  }
+
+  async deleteVehicle(id: number): Promise<void> {
+    await this.api.delete(`/api/transport-vehicles/${id}/`);
+  }
+
+  async updateTrip(id: number, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/transport-trips/${id}/`, data);
+    return response.data;
+  }
+
+  async deleteTrip(id: number): Promise<void> {
+    await this.api.delete(`/api/transport-trips/${id}/`);
+  }
+
+  async createDriver(data: any): Promise<any> {
+    const response = await this.api.post("/api/transport-drivers/", data);
+    return response.data;
+  }
+
+  async getTransportAssignments(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/transport-assignments/", { params });
+    return response.data;
+  }
+
+  async assignStudentTransport(data: any): Promise<any> {
+    const response = await this.api.post("/api/transport-assignments/", data);
+    return response.data;
+  }
+
+  async removeTransportAssignment(id: number): Promise<void> {
+    await this.api.delete(`/api/transport-assignments/${id}/`);
+  }
+
+  // Extended Hostel Management
+  async createHostelRoom(data: any): Promise<any> {
+    const response = await this.api.post("/api/hostel-rooms/", data);
+    return response.data;
+  }
+
+  async updateHostelRoom(id: number, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/hostel-rooms/${id}/`, data);
+    return response.data;
+  }
+
+  async allocateHostelRoom(roomId: number, data: any): Promise<any> {
+    const response = await this.api.post(`/api/hostel-rooms/${roomId}/allocate/`, data);
+    return response.data;
+  }
+
+  async releaseHostelBed(bedId: number): Promise<any> {
+    const response = await this.api.post(`/api/hostel-beds/${bedId}/release/`);
+    return response.data;
+  }
+
+  async transferHostelBed(data: { from_bed_id: number; target_room_id: number }): Promise<any> {
+    const response = await this.api.post("/api/hostel-beds/transfer/", data);
+    return response.data;
+  }
+
+  async getHostelStudents(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/hostel-students/", { params });
+    return response.data;
+  }
+
+  async createHostelVisitor(data: any): Promise<any> {
+    const response = await this.api.post("/api/hostel-visitors/", data);
+    return response.data;
+  }
+
+  async updateHostelVisitor(visitorId: number, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/hostel-visitors/${visitorId}/`, data);
+    return response.data;
+  }
+
+  // Extended Announcements, Events RSVP & Notification Preferences (Step 8)
+  async markAnnouncementRead(id: number): Promise<any> {
+    const response = await this.api.post(`/api/announcements/${id}/mark-read/`);
+    return response.data;
+  }
+
+  async rsvpEvent(id: number, status?: 'going' | 'cancelled'): Promise<any> {
+    const response = await this.api.post(`/api/events/${id}/rsvp/`, status ? { status } : {});
+    return response.data;
+  }
+
+  async getNotificationPreferences(): Promise<any> {
+    const response = await this.api.get("/api/notifications/preferences/");
+    return response.data;
+  }
+
+  async updateNotificationPreferences(data: any): Promise<any> {
+    const response = await this.api.put("/api/notifications/preferences/", data);
+    return response.data;
+  }
+
+  // Food Court & Cafeteria
+  async getFoodCourtMenu(): Promise<any> {
+    const response = await this.api.get("/api/foodcourt/menu/");
+    return response.data;
+  }
+
+  async addFoodCourtMenuItem(data: any): Promise<any> {
+    const response = await this.api.post("/api/foodcourt/menu/", data);
+    return response.data;
+  }
+
+  async getFoodCourtOrders(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/foodcourt/orders/", { params });
+    return response.data;
+  }
+
+  async createFoodCourtOrder(data: any): Promise<any> {
+    const response = await this.api.post("/api/foodcourt/orders/", data);
+    return response.data;
+  }
+
+  async updateFoodCourtOrder(id: string | number, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/foodcourt/orders/${id}/`, data);
+    return response.data;
+  }
+
+  // Sports & Activities
+  async getSportsTeams(params?: any): Promise<any[]> {
+    const response = await this.api.get("/api/sports/teams/", { params });
+    return response.data;
+  }
+
+  async createSportsTeam(data: any): Promise<any> {
+    const response = await this.api.post("/api/sports/teams/", data);
+    return response.data;
+  }
+
+  async joinSportsTeam(id: number): Promise<any> {
+    const response = await this.api.post(`/api/sports/teams/${id}/join/`);
+    return response.data;
+  }
+
+  async getSportsMatches(params?: any): Promise<any[]> {
+    const response = await this.api.get("/api/sports/matches/", { params });
+    return response.data;
+  }
+
+  async createSportsMatch(data: any): Promise<any> {
+    const response = await this.api.post("/api/sports/matches/", data);
+    return response.data;
+  }
+
+  async updateSportsMatch(id: number, data: any): Promise<any> {
+    const response = await this.api.patch(`/api/sports/matches/${id}/`, data);
+    return response.data;
+  }
+
+  async getSportsRecommendations(): Promise<any[]> {
+    const response = await this.api.get("/api/sports/recommendations/");
+    return response.data;
+  }
+
+  // Library & E-Courses
+  async getLibraryResources(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/library/resources/", { params });
+    return response.data;
+  }
+
+  async borrowLibraryResource(id: number): Promise<any> {
+    const response = await this.api.post(`/api/library/resources/${id}/borrow/`);
+    return response.data;
+  }
+
+  async returnLibraryResource(id: number): Promise<any> {
+    const response = await this.api.post(`/api/library/resources/${id}/return/`);
+    return response.data;
+  }
+
+  async getECourses(params?: any): Promise<PaginatedResponse<any>> {
+    const response = await this.api.get("/api/library/ecourses/", { params });
+    return response.data;
+  }
+
+  async enrollECourse(id: number): Promise<any> {
+    const response = await this.api.post(`/api/library/ecourses/${id}/enroll/`);
+    return response.data;
+  }
+
+  async updateECourseProgress(id: number, progress: number): Promise<any> {
+    const response = await this.api.patch(`/api/library/ecourses/${id}/progress/`, { progress });
+    return response.data;
+  }
+
+  // Rewards & Explore
+  async getRewards(): Promise<any> {
+    const response = await this.api.get("/api/rewards/");
+    return response.data;
+  }
+
+  async redeemReward(data: { title: string; cost: number }): Promise<any> {
+    const response = await this.api.post("/api/rewards/redeem/", data);
+    return response.data;
+  }
+
+  async getExploreTrending(params?: any): Promise<any> {
+    const response = await this.api.get("/api/explore/trending/", { params });
+    return response.data;
+  }
+
+  async searchExplore(query: string): Promise<any> {
+    const response = await this.api.get("/api/search/", { params: { q: query } });
     return response.data;
   }
 }

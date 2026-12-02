@@ -57,7 +57,6 @@ export default function SplashScreen() {
                 headers: {
                   'Authorization': `Token ${userToken}`,
                 },
-                timeout: 10000,
               });
               
               if (response.ok) {

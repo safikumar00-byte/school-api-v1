@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,8 +23,6 @@ import {
   useClasses,
   useExams
 } from '@/hooks/useApi';
-
-const { width } = Dimensions.get('window');
 
 interface AnalyticsData {
   subject_wise: {
@@ -65,6 +62,14 @@ export default function StudentMarksAnalyticsScreen() {
   const [selectedExam, setSelectedExam] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<'subject' | 'class' | 'overall'>('overall');
 
+  const handleResetFilters = () => {
+    setSelectedSubject(null);
+    setSelectedClass(null);
+    setSelectedExam(null);
+  };
+
+  const hasActiveFilters = Boolean(selectedSubject !== null || selectedClass !== null || selectedExam !== null);
+
   // Global filters
   const {
     selectedBranch,
@@ -94,8 +99,8 @@ export default function StudentMarksAnalyticsScreen() {
   });
 
   const analyticsParams = useMemo(() => ({
-    branch: selectedBranch,
-    academic_year: selectedAcademicYear,
+    branch: selectedBranch || undefined,
+    academic_year: selectedAcademicYear || undefined,
     subject: selectedSubject,
     class: selectedClass,
     exam: selectedExam,
@@ -222,7 +227,7 @@ export default function StudentMarksAnalyticsScreen() {
         {stats.grade_distribution && stats.grade_distribution.length > 0 && (
           <View style={styles.gradeDistribution}>
             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Grade Distribution</Text>
-            {stats.grade_distribution.map((grade, index) => (
+            {stats.grade_distribution.map((grade: any, index: number) => (
               <View key={index} style={styles.gradeItem}>
                 <View style={styles.gradeInfo}>
                   <Text style={[styles.gradeName, { color: getGradeColor(grade.grade) }]}>
@@ -266,7 +271,7 @@ export default function StudentMarksAnalyticsScreen() {
       <View style={[styles.analyticsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Subject-wise Performance</Text>
 
-        {analyticsData.subject_wise.map((subject, index) => (
+        {analyticsData.subject_wise.map((subject: any, index: number) => (
           <View key={index} style={[styles.subjectItem, { borderBottomColor: colors.border }]}>
             <Text style={[styles.subjectName, { color: colors.primary }]}>
               {subject.subject}
@@ -322,7 +327,7 @@ export default function StudentMarksAnalyticsScreen() {
       <View style={[styles.analyticsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Class-wise Performance</Text>
 
-        {analyticsData.class_wise.map((classData, index) => (
+        {analyticsData.class_wise.map((classData: any, index: number) => (
           <View key={index} style={[styles.classItem, { borderBottomColor: colors.border }]}>
             <Text style={[styles.className, { color: colors.primary }]}>
               {classData.class_name}
@@ -387,8 +392,9 @@ export default function StudentMarksAnalyticsScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <TopBar
           title="Student Marks Analytics"
-          onMenuPress={() => setDrawerVisible(true)}
-          onNotificationPress={() => router.push('/notifications')}
+          showBack={true}
+          fallbackUrl="/exams/student-exam-timetable"
+          onNotificationsPress={() => router.push('/(tabs)/notifications')}
         />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -405,8 +411,9 @@ export default function StudentMarksAnalyticsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Student Marks Analytics"
-        onMenuPress={() => setDrawerVisible(true)}
-        onNotificationPress={() => router.push('/notifications')}
+        showBack={true}
+        fallbackUrl="/exams/student-exam-timetable"
+        onNotificationsPress={() => router.push('/(tabs)/notifications')}
       />
 
       {/* Global Filters */}
@@ -457,6 +464,19 @@ export default function StudentMarksAnalyticsScreen() {
               loading={examsLoading}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                style={[styles.resetButton, { borderColor: colors.border }]}
+                onPress={handleResetFilters}
+                accessibilityRole="button"
+                accessibilityLabel="Reset filters"
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>
+                  ↺ Reset
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -520,6 +540,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginRight: 8,
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  resetButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   viewModeContainer: {
     paddingVertical: 12,

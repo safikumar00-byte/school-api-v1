@@ -7,26 +7,28 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  Dimensions,
+  useWindowDimensions,
+  Modal,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import {
   useFeeDashboardAnalytics,
   useExpenditureSummary,
-  useBranches,
-  useAcademicYears
+  useIncomeRecords,
 } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { PieChart } from 'react-native-chart-kit';
 import * as FileSystem from 'expo-file-system'; // Assuming this is needed for image handling in inventory
 
 
-const { width: screenWidth } = Dimensions.get('window');
-
-// Placeholder for getRandomColor function, assuming it exists elsewhere or needs to be defined
+// Hash color helper for PieChart slices
 const getRandomColor = (key: string | number): string => {
   // Simple hash function to generate color based on key
   let hash = 0;
@@ -38,29 +40,37 @@ const getRandomColor = (key: string | number): string => {
   return `#${color}`;
 };
 
-// Placeholder for chartConfig, assuming it's defined elsewhere
-const chartConfig = {
-  backgroundGradientFrom: '#FFFFFF',
-  backgroundGradientFromOpacity: 0,
-  backgroundGradientTo: '#FFFFFF',
-  backgroundGradientToOpacity: 0,
-  color: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`, // Default color, will be overridden by PieChart's data
-  strokeWidth: 2, // optional, default 3
-  barPercentage: 0.5,
-  useShadowColorFromDataset: false // Set to false for PieChart
-};
-
-
 export default function IncomeDashboardScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const chartConfig = useMemo(
+    () => ({
+      backgroundGradientFrom: colors.surface,
+      backgroundGradientFromOpacity: 0,
+      backgroundGradientTo: colors.surface,
+      backgroundGradientToOpacity: 0,
+      color: (opacity = 1) =>
+        isDark ? `rgba(249, 250, 251, ${opacity})` : `rgba(17, 24, 39, ${opacity})`,
+      strokeWidth: 2,
+      barPercentage: 0.5,
+      useShadowColorFromDataset: false,
+    }),
+    [colors.surface, isDark]
+  );
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [activeChart, setActiveChart] = useState<'monthly' | 'standards' | 'feeTypes'>('monthly');
 
   // Filter states
-  const [selectedBranch, setSelectedBranch] = useState<number>(1);
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState<number>(1);
+  const {
+    selectedBranch,
+    selectedAcademicYear,
+    setSelectedBranch,
+    setSelectedAcademicYear,
+    branches,
+    academicYears,
+  } = useGlobalFilters();
 
   // Fetch data
   const analyticsParams = useMemo(() => ({
@@ -69,11 +79,64 @@ export default function IncomeDashboardScreen() {
   }), [selectedBranch, selectedAcademicYear]);
 
   const { data: feeAnalytics, loading: feeLoading, refetch: refetchFee } = useFeeDashboardAnalytics(analyticsParams);
-  const { data: expenseSummary, loading: expenseLoading, refetch: refetchExpenses } = useExpenditureSummary(selectedBranch, selectedAcademicYear);
-  const { data: branches } = useBranches({ is_active: true });
-  const { data: academicYears } = useAcademicYears({ is_active: true });
+  const { data: expenseSummary, loading: expenseLoading, refetch: refetchExpenses } = useExpenditureSummary(selectedBranch || 1, selectedAcademicYear || 1);
+  const { data: incomeRecords, loading: incomeLoading, refetch: refetchIncome } = useIncomeRecords();
 
-  const loading = feeLoading || expenseLoading;
+  const [recordIncomeModalVisible, setRecordIncomeModalVisible] = useState(false);
+  const [isSubmittingIncome, setIsSubmittingIncome] = useState(false);
+  const [newIncome, setNewIncome] = useState({
+    title: '',
+    category: 'Other',
+    amount: '',
+    date: new Date().toISOString().split('T')[0],
+    description: '',
+  });
+
+  const otherIncomeTotal = useMemo(() => {
+    if (!incomeRecords || !Array.isArray(incomeRecords)) return 0;
+    return incomeRecords.reduce((sum: number, r: any) => sum + (parseFloat(r.amount) || 0), 0);
+  }, [incomeRecords]);
+
+  const loading = feeLoading || expenseLoading || incomeLoading;
+
+  const handleCreateIncome = async () => {
+    if (!newIncome.title || !newIncome.amount) {
+      Alert.alert('Validation Error', 'Please enter title and amount.');
+      return;
+    }
+    const amt = parseFloat(newIncome.amount);
+    if (isNaN(amt) || amt <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid positive amount.');
+      return;
+    }
+
+    try {
+      setIsSubmittingIncome(true);
+      await apiService.createIncomeRecord({
+        title: newIncome.title,
+        category: newIncome.category,
+        amount: amt,
+        date: newIncome.date,
+        description: newIncome.description,
+      });
+
+      await Promise.all([refetchIncome(), refetchFee()]);
+      setRecordIncomeModalVisible(false);
+      setNewIncome({
+        title: '',
+        category: 'Other',
+        amount: '',
+        date: new Date().toISOString().split('T')[0],
+        description: '',
+      });
+      Alert.alert('Success', 'Income recorded successfully.');
+    } catch (err: any) {
+      console.error('Error creating income record:', err);
+      Alert.alert('Error', err.message || 'Failed to record income.');
+    } finally {
+      setIsSubmittingIncome(false);
+    }
+  };
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -97,7 +160,7 @@ export default function IncomeDashboardScreen() {
 
   const calculateNetProfit = () => {
     if (!feeAnalytics || !expenseSummary) return 0;
-    return feeAnalytics.total_payments - expenseSummary.total;
+    return (feeAnalytics.total_payments + otherIncomeTotal) - expenseSummary.total;
   };
 
   const renderFilters = () => (
@@ -178,26 +241,33 @@ export default function IncomeDashboardScreen() {
     if (!feeAnalytics || !expenseSummary) return null;
 
     const netProfit = calculateNetProfit();
-    const profitMargin = feeAnalytics.total_payments > 0 ? (netProfit / feeAnalytics.total_payments) * 100 : 0;
+    const totalIncome = (feeAnalytics.total_payments || 0) + otherIncomeTotal;
+    const profitMargin = totalIncome > 0 ? (netProfit / totalIncome) * 100 : 0;
 
     const cards = [
       {
         title: 'Total Income',
-        value: formatCurrency(feeAnalytics.total_payments),
-        change: feeAnalytics.time_collections.growth.monthly,
-        subtitle: 'Fee collections'
+        value: formatCurrency(totalIncome),
+        change: feeAnalytics.time_collections?.growth?.monthly ?? 0,
+        subtitle: `Fees: ${formatCurrency(feeAnalytics.total_payments || 0)}`
+      },
+      {
+        title: 'Other Revenue',
+        value: formatCurrency(otherIncomeTotal),
+        change: 0,
+        subtitle: `${incomeRecords?.length || 0} miscellaneous stream(s)`
       },
       {
         title: 'Total Expenses',
         value: formatCurrency(expenseSummary.total),
         change: expenseSummary.monthly_comparison_percent,
-        subtitle: 'All expenses'
+        subtitle: 'All expenditures'
       },
       {
         title: 'Net Profit',
         value: formatCurrency(netProfit),
         change: profitMargin,
-        subtitle: `${profitMargin.toFixed(1)}% margin`
+        subtitle: `${profitMargin.toFixed(1)}% net margin`
       },
       {
         title: 'Due Fees',
@@ -234,6 +304,53 @@ export default function IncomeDashboardScreen() {
     );
   };
 
+  const renderOtherIncomeList = () => {
+    return (
+      <View style={[styles.chartContainer, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 16 }]}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <Text style={[styles.chartTitle, { color: colors.textPrimary, marginBottom: 0 }]}>
+            Miscellaneous Revenue Streams
+          </Text>
+          <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#10B981' }}>
+            Total: {formatCurrency(otherIncomeTotal)}
+          </Text>
+        </View>
+
+        {!incomeRecords || incomeRecords.length === 0 ? (
+          <Text style={{ color: colors.textSecondary, fontSize: 13, fontStyle: 'italic', paddingVertical: 8 }}>
+            No miscellaneous revenue recorded yet.
+          </Text>
+        ) : (
+          incomeRecords.map((item: any) => (
+            <View
+              key={item.id}
+              style={{
+                paddingVertical: 10,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: colors.textPrimary }}>
+                  {item.title}
+                </Text>
+                <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                  {item.category} • {item.date}
+                </Text>
+              </View>
+              <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#10B981' }}>
+                +{formatCurrency(parseFloat(item.amount) || 0)}
+              </Text>
+            </View>
+          ))
+        )}
+      </View>
+    );
+  };
+
   const renderChartSelector = () => (
     <View style={[styles.chartSelector, { backgroundColor: colors.surface }]}>
       {[
@@ -264,7 +381,7 @@ export default function IncomeDashboardScreen() {
   );
 
   const renderMonthlyChart = () => {
-    if (!feeAnalytics?.monthly_collections) return null;
+    if (!feeAnalytics?.monthly_collections || !Array.isArray(feeAnalytics.monthly_collections)) return null;
 
     const maxAmount = Math.max(...feeAnalytics.monthly_collections.map((item: any) => Math.max(item.collected, item.expected)));
 
@@ -331,10 +448,11 @@ export default function IncomeDashboardScreen() {
   };
 
   const renderStandardsChart = () => {
-    if (!feeAnalytics?.standard_collections) return null;
+    if (!feeAnalytics?.standard_collections || !Array.isArray(feeAnalytics.standard_collections)) return null;
 
-    const validStandards = feeAnalytics.standard_collections.filter((item: any) => item.expected > 0);
-    const maxAmount = Math.max(...validStandards.map((item: any) => item.expected));
+    const validStandards = feeAnalytics.standard_collections.filter((item: any) => item && item.expected > 0);
+    if (validStandards.length === 0) return null;
+    const maxAmount = Math.max(...validStandards.map((item: any) => item.expected), 1);
 
     return (
       <View style={[styles.chartContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -389,10 +507,10 @@ export default function IncomeDashboardScreen() {
   };
 
   const renderFeeTypesChart = () => {
-    if (!feeAnalytics?.fee_type_analytics) return null;
+    if (!feeAnalytics?.fee_type_analytics || !Array.isArray(feeAnalytics.fee_type_analytics)) return null;
 
     const topFeeTypes = feeAnalytics.fee_type_analytics
-      .filter((item: any) => item.expected > 0)
+      .filter((item: any) => item && item.expected > 0)
       .sort((a: any, b: any) => b.expected - a.expected)
       .slice(0, 6);
 
@@ -452,7 +570,7 @@ export default function IncomeDashboardScreen() {
   };
 
   const renderTimeBasedSummary = () => {
-    if (!feeAnalytics?.time_collections) return null;
+    if (!feeAnalytics?.time_collections?.growth) return null;
 
     const timeData = feeAnalytics.time_collections;
 
@@ -548,7 +666,7 @@ export default function IncomeDashboardScreen() {
         <View style={styles.chartContainer}>
           <PieChart
             data={chartData}
-            width={screenWidth - 80}
+            width={Math.min(screenWidth - 64, 520)}
             height={200}
             chartConfig={chartConfig}
             accessor="population"
@@ -578,6 +696,8 @@ export default function IncomeDashboardScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <TopBar
           title="Income Dashboard"
+          showBack={true}
+          fallbackUrl="/finance/expenses-dashboard"
           onMenuPress={() => setDrawerVisible(true)}
           onNotificationsPress={() => router.push('/(tabs)/notifications')}
           onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -596,6 +716,8 @@ export default function IncomeDashboardScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="💵 Income Dashboard"
+        showBack={true}
+        fallbackUrl="/finance/expenses-dashboard"
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -617,19 +739,139 @@ export default function IncomeDashboardScreen() {
             onRefresh={() => {
               refetchFee();
               refetchExpenses();
+              refetchIncome();
             }}
             colors={[colors.primary]}
             tintColor={colors.primary}
           />
         }
       >
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginTop: 12, marginBottom: 8 }}>
+          <Text style={{ fontSize: 18, fontWeight: 'bold', color: colors.textPrimary }}>Revenue Overview</Text>
+          <TouchableOpacity
+            style={{ backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}
+            onPress={() => setRecordIncomeModalVisible(true)}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 13 }}>+ Record Income</Text>
+          </TouchableOpacity>
+        </View>
+
         {renderSummaryCards()}
+        {renderOtherIncomeList()}
         {renderTimeBasedSummary()}
         {renderChartSelector()}
         {activeChart === 'monthly' && renderMonthlyChart()}
         {activeChart === 'standards' && renderStandardsChart()}
         {activeChart === 'feeTypes' && renderFeeTypesChart()}
       </ScrollView>
+
+      {/* Record Income Modal */}
+      <Modal
+        visible={recordIncomeModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => !isSubmittingIncome && setRecordIncomeModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Record Revenue / Income</Text>
+              <TouchableOpacity
+                disabled={isSubmittingIncome}
+                onPress={() => setRecordIncomeModalVisible(false)}
+              >
+                <Text style={{ fontSize: 18, fontWeight: 'bold', color: colors.textPrimary }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ padding: 16 }}>
+              <Text style={[styles.modalInputLabel, { color: colors.textPrimary }]}>Revenue Title *</Text>
+              <TextInput
+                style={[styles.modalTextInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="e.g. Science Fair Registration, Cafeteria Lease"
+                placeholderTextColor={colors.textSecondary}
+                value={newIncome.title}
+                editable={!isSubmittingIncome}
+                onChangeText={(text) => setNewIncome(prev => ({ ...prev, title: text }))}
+              />
+
+              <Text style={[styles.modalInputLabel, { color: colors.textPrimary }]}>Amount (₹) *</Text>
+              <TextInput
+                style={[styles.modalTextInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="0.00"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={newIncome.amount}
+                editable={!isSubmittingIncome}
+                onChangeText={(text) => setNewIncome(prev => ({ ...prev, amount: text }))}
+              />
+
+              <Text style={[styles.modalInputLabel, { color: colors.textPrimary }]}>Category</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                {['Donation', 'Sponsorship', 'Uniforms', 'Books', 'Events', 'Other'].map(cat => (
+                  <TouchableOpacity
+                    key={cat}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: newIncome.category === cat ? colors.primary : colors.border,
+                      backgroundColor: newIncome.category === cat ? colors.primary : 'transparent',
+                    }}
+                    onPress={() => setNewIncome(prev => ({ ...prev, category: cat }))}
+                  >
+                    <Text style={{ fontSize: 12, color: newIncome.category === cat ? '#FFFFFF' : colors.textPrimary, fontWeight: '500' }}>
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={[styles.modalInputLabel, { color: colors.textPrimary }]}>Date</Text>
+              <TextInput
+                style={[styles.modalTextInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.textSecondary}
+                value={newIncome.date}
+                editable={!isSubmittingIncome}
+                onChangeText={(text) => setNewIncome(prev => ({ ...prev, date: text }))}
+              />
+
+              <Text style={[styles.modalInputLabel, { color: colors.textPrimary }]}>Description (Optional)</Text>
+              <TextInput
+                style={[styles.modalTextInput, { height: 70, textAlignVertical: 'top', borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="Additional notes..."
+                placeholderTextColor={colors.textSecondary}
+                multiline
+                value={newIncome.description}
+                editable={!isSubmittingIncome}
+                onChangeText={(text) => setNewIncome(prev => ({ ...prev, description: text }))}
+              />
+
+              <TouchableOpacity
+                style={{
+                  backgroundColor: colors.primary,
+                  paddingVertical: 14,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  marginTop: 10,
+                  marginBottom: 20,
+                  opacity: isSubmittingIncome ? 0.7 : 1,
+                }}
+                disabled={isSubmittingIncome}
+                onPress={handleCreateIncome}
+              >
+                {isSubmittingIncome ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: 'bold' }}>Record Income</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -707,7 +949,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   summaryCard: {
-    width: (screenWidth - 44) / 2,
+    width: '48%',
+    minWidth: 145,
+    flexGrow: 1,
     padding: 16,
     borderRadius: 12,
     borderWidth: 1,
@@ -875,7 +1119,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   timeCard: {
-    width: (screenWidth - 60) / 2,
+    width: '47%',
+    minWidth: 140,
+    flexGrow: 1,
     alignItems: 'center',
     padding: 12,
   },
@@ -918,19 +1164,45 @@ const styles = StyleSheet.create({
   legendContainer: {
     paddingHorizontal: 16,
   },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  legendColor: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    marginRight: 8,
-  },
-  legendText: {
-    fontSize: 12,
+  modalOverlay: {
     flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    width: '90%',
+    maxHeight: '85%',
+    borderRadius: 12,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  modalInputLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  modalTextInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    marginBottom: 12,
   },
 });

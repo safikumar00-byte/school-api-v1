@@ -10,6 +10,7 @@ import {
   RefreshControl,
   Alert,
   TextInput,
+  Modal,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -17,6 +18,7 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
+import { EmptyState } from '@/components/EmptyState';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -24,6 +26,7 @@ import {
   useAllUsersExceptStudents,
   useTasks
 } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface TaskSubmission {
   id: number;
@@ -51,14 +54,27 @@ interface TaskSubmission {
 
 export default function TaskSubmissionsScreen() {
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canReview = hasPermission('tasks.review');
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [selectedTask, setSelectedTask] = useState<number | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<number | null>(null);
   const [selectedSubmission, setSelectedSubmission] = useState<TaskSubmission | null>(null);
+  const [reviewComments, setReviewComments] = useState('');
+  const [reviewStatus, setReviewStatus] = useState<'reviewed' | 'approved' | 'rejected'>('approved');
+  const [reviewSaving, setReviewSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState(''); // Added search query state
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedTask(null);
+    setSelectedStatus(null);
+    setSelectedUser(null);
+  };
+
+  const hasActiveFilters = Boolean(searchQuery || selectedTask !== null || selectedStatus !== null || selectedUser !== null);
 
   // Global filters
   const {
@@ -163,7 +179,41 @@ export default function TaskSubmissionsScreen() {
 
   const handleSubmissionPress = (submission: TaskSubmission) => {
     setSelectedSubmission(submission);
+    setReviewComments(submission.comments || (submission as any).feedback || '');
+    const st = (submission.status || '').toLowerCase();
+    setReviewStatus(st === 'rejected' ? 'rejected' : st === 'reviewed' ? 'reviewed' : 'approved');
   };
+
+  const handleSaveReview = async (targetStatus?: 'reviewed' | 'approved' | 'rejected') => {
+    if (!selectedSubmission) return;
+    const statusToSave = targetStatus || reviewStatus;
+    try {
+      setReviewSaving(true);
+      await apiService.updateTaskSubmission(selectedSubmission.id, {
+        status: statusToSave,
+        comments: reviewComments.trim(),
+        feedback: reviewComments.trim(),
+      });
+      setSelectedSubmission(null);
+      refetchSubmissions();
+      Alert.alert('Review Saved', `Submission marked as ${statusToSave.toUpperCase()}.`);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to update submission review.');
+    } finally {
+      setReviewSaving(false);
+    }
+  };
+
+  const filteredSubmissions = useMemo(() => {
+    if (!Array.isArray(submissions)) return [];
+    if (!searchQuery.trim()) return submissions;
+    const q = searchQuery.toLowerCase();
+    return submissions.filter((item: any) =>
+      (item.submission_notes || '').toLowerCase().includes(q) ||
+      (item.task?.title || item.task_title || '').toLowerCase().includes(q) ||
+      (item.submitted_by_detail?.name || item.user?.name || '').toLowerCase().includes(q)
+    );
+  }, [submissions, searchQuery]);
 
   const renderSubmissionCard = ({ item }: { item: TaskSubmission }) => (
     <TouchableOpacity
@@ -173,22 +223,28 @@ export default function TaskSubmissionsScreen() {
 
       <View style={styles.submissionHeader}>
         <Text style={[styles.submissionTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-          {item.submission_notes || 'Untitled Task'}
+          {item.task?.title || (item as any).task_title || item.submission_notes || 'Untitled Task'}
         </Text>
         <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
           <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-            {formatDate(item.submitted_at)}
+            {getStatusLabel(item.status)}
           </Text>
         </View>
       </View>
 
-      <Text style={[styles.submissionUser, { color: colors.textSecondary }]}>
-        Submitted by: {item.submitted_by_detail?.name || item.submitted_by_detail.name || 'Unknown User'}
+      <Text style={[styles.submissionUser, { color: colors.textSecondary }]} numberOfLines={2}>
+        {item.submission_notes || 'No submission notes'}
       </Text>
 
-      <Text style={[styles.submissionDate, { color: colors.textSecondary }]}>
-        Submission Link: {item.submission_link}
+      <Text style={[styles.submissionUser, { color: colors.textSecondary }]}>
+        Submitted by: {item.submitted_by_detail?.name || (item as any)?.user?.name || 'Unknown User'} • {formatDate(item.submitted_at)}
       </Text>
+
+      {!!item.submission_link && (
+        <Text style={[styles.submissionDate, { color: colors.primary }]} numberOfLines={1}>
+          Link: {item.submission_link}
+        </Text>
+      )}
 
       {item.task?.due_date && (
         <Text style={[styles.dueDate, { color: colors.textSecondary }]}>
@@ -211,14 +267,13 @@ export default function TaskSubmissionsScreen() {
   );
 
   const renderEmptyState = () => (
-    <View style={styles.emptyState}>
-      <Text style={[styles.emptyStateTitle, { color: colors.textPrimary }]}>
-        No Submissions Found
-      </Text>
-      <Text style={[styles.emptyStateText, { color: colors.textSecondary }]}>
-        There are no task submissions matching your current filters.
-      </Text>
-    </View>
+    <EmptyState
+      icon="📝"
+      title="No Submissions Found"
+      description={hasActiveFilters ? "No submissions match your active search or filters." : "No submissions recorded for this branch and academic year."}
+      actionText={hasActiveFilters ? "Reset Filters" : undefined}
+      onAction={handleResetFilters}
+    />
   );
 
   const renderErrorState = () => (
@@ -245,8 +300,9 @@ export default function TaskSubmissionsScreen() {
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <TopBar
           title="Task Submissions"
-          onMenuPress={() => setDrawerVisible(true)}
-          onNotificationsPress={() => router.push('/notifications')}
+          showBack={true}
+          fallbackUrl="/tasks/task-list"
+          onNotificationsPress={() => router.push('/(tabs)/notifications')}
         />
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -263,8 +319,9 @@ export default function TaskSubmissionsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Task Submissions"
-        onMenuPress={() => setDrawerVisible(true)}
-        onNotificationsPress={() => router.push('/notifications')}
+        showBack={true}
+        fallbackUrl="/tasks/task-list"
+        onNotificationsPress={() => router.push('/(tabs)/notifications')}
       />
 
       {/* Global Filters */}
@@ -301,7 +358,7 @@ export default function TaskSubmissionsScreen() {
             <ModalDropdownFilter
               label="Status"
               items={statusOptions}
-              selectedValue={selectedStatus ? Object.keys(statusMapping).find(key => statusMapping[parseInt(key)] === selectedStatus) || 0 : 0}
+              selectedValue={selectedStatus ? parseInt(Object.keys(statusMapping).find(key => (statusMapping as any)[parseInt(key)] === selectedStatus) || '0', 10) : 0}
               onValueChange={(value) => setSelectedStatus(statusMapping[value as number])}
               compact={true}
             />
@@ -343,7 +400,7 @@ export default function TaskSubmissionsScreen() {
           renderErrorState()
         ) : (
           <FlatList
-            data={submissions}
+            data={filteredSubmissions}
             renderItem={renderSubmissionCard}
             keyExtractor={(item) => item.id.toString()}
             contentContainerStyle={styles.listContainer}
@@ -359,6 +416,84 @@ export default function TaskSubmissionsScreen() {
           />
         )}
       </View>
+
+      {/* Review Submission Modal */}
+      <Modal
+        visible={!!selectedSubmission}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setSelectedSubmission(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.textPrimary }}>Submission Review</Text>
+              <TouchableOpacity onPress={() => setSelectedSubmission(null)}>
+                <Text style={{ fontSize: 18, color: colors.primary }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            {selectedSubmission && (
+              <>
+                <Text style={{ fontSize: 15, fontWeight: '600', color: colors.textPrimary, marginBottom: 4 }}>
+                  {selectedSubmission.task?.title || (selectedSubmission as any).task_title || 'Task'}
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 8 }}>
+                  Submitted by: {selectedSubmission.submitted_by_detail?.name || 'User'} • {getStatusLabel(selectedSubmission.status)}
+                </Text>
+                <Text style={{ fontSize: 14, color: colors.textPrimary, marginBottom: 10 }}>
+                  {selectedSubmission.submission_notes || 'No notes provided.'}
+                </Text>
+                {!!selectedSubmission.submission_link && (
+                  <Text style={{ fontSize: 13, color: colors.primary, marginBottom: 12 }}>
+                    Link: {selectedSubmission.submission_link}
+                  </Text>
+                )}
+                {canReview && (
+                  <>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary, marginBottom: 6 }}>
+                      Reviewer Feedback
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.searchBarInput,
+                        { color: colors.textPrimary, borderColor: colors.border, height: 84, textAlignVertical: 'top', paddingTop: 8, marginBottom: 12 }
+                      ]}
+                      placeholder="Enter feedback comments..."
+                      placeholderTextColor={colors.textSecondary}
+                      multiline
+                      value={reviewComments}
+                      onChangeText={setReviewComments}
+                    />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#3B82F6', paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
+                        onPress={() => handleSaveReview('reviewed')}
+                        disabled={reviewSaving}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Mark Reviewed</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#10B981', paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
+                        onPress={() => handleSaveReview('approved')}
+                        disabled={reviewSaving}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Approve</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#EF4444', paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
+                        onPress={() => handleSaveReview('rejected')}
+                        disabled={reviewSaving}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Reject</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       <SideDrawer visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
     </SafeAreaView>

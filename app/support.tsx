@@ -54,38 +54,36 @@ export default function SupportScreen() {
     image: '',
   });
 
+  const normalizeQuery = (item: any): SupportQuery => {
+    const rawStatus = String(item.status || 'open').toLowerCase();
+    const statusLabel: SupportQuery['status'] =
+      rawStatus === 'resolved' || rawStatus === 'closed'
+        ? 'Closed'
+        : rawStatus === 'in_progress' || rawStatus === 'in progress'
+          ? 'In Progress'
+          : 'Open';
+    const rawPriority = String(item.priority || 'medium').toLowerCase();
+    const priorityLabel: SupportQuery['priority'] =
+      rawPriority === 'high' ? 'High' : rawPriority === 'low' ? 'Low' : 'Medium';
+
+    return {
+      ...item,
+      subject: item.subject || item.title || 'Support Query',
+      comment: item.comment || item.category || 'General',
+      status: statusLabel,
+      priority: priorityLabel,
+    };
+  };
+
   const fetchQueries = async () => {
     try {
       setLoading(true);
       const response = await apiService.getSupportQueries({ omit: 'created_by,modified_by,user' });
-      setQueries(response.results || []);
+      const raw = response.results || [];
+      setQueries(raw.map(normalizeQuery));
     } catch (error) {
       console.error('Error fetching support queries:', error);
-      // Generate fallback data
-      setQueries([
-        {
-          id: 1,
-          created: '2025-06-03T12:12:39.959376+05:30',
-          description: 'User list not visible',
-          modified: '2025-06-03T12:12:39.959376+05:30',
-          subject: 'Not visible data',
-          comment: 'Tech',
-          priority: 'Medium',
-          assigned_to: null,
-          status: 'Open',
-        },
-        {
-          id: 2,
-          created: '2025-06-08T12:08:31.733573+05:30',
-          description: 'Payload errors',
-          modified: '2025-06-08T12:08:31.733573+05:30',
-          subject: 'Leave Approval/Rejection not working',
-          comment: 'App',
-          priority: 'High',
-          assigned_to: null,
-          status: 'Open',
-        },
-      ]);
+      setQueries([]);
     } finally {
       setLoading(false);
     }
@@ -93,7 +91,7 @@ export default function SupportScreen() {
 
   React.useEffect(() => {
     fetchQueries();
-  }, []);
+  }, [user?.id]);
 
   const filteredQueries = useMemo(() => {
     if (filterStatus === 'All') return queries;
@@ -153,6 +151,15 @@ export default function SupportScreen() {
     }
   };
 
+  const handleUpdateStatus = async (queryId: number, status: 'in_progress' | 'resolved') => {
+    try {
+      await apiService.updateSupportQuery(queryId, { status });
+      await fetchQueries();
+    } catch {
+      Alert.alert('Error', 'Unable to update support query status');
+    }
+  };
+
   const renderQueryItem = ({ item }: { item: SupportQuery }) => (
     <View style={[styles.queryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <View style={styles.queryHeader}>
@@ -183,6 +190,25 @@ export default function SupportScreen() {
           </Text>
         </View>
       </View>
+
+      {(user?.is_staff || user?.is_superuser) && item.status !== 'Closed' && (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          {item.status === 'Open' && (
+            <TouchableOpacity
+              onPress={() => handleUpdateStatus(item.id, 'in_progress')}
+              style={[styles.issueBadge, { backgroundColor: '#2196F3' }]}
+            >
+              <Text style={styles.badgeText}>Mark In Progress</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            onPress={() => handleUpdateStatus(item.id, 'resolved')}
+            style={[styles.issueBadge, { backgroundColor: '#4CAF50' }]}
+          >
+            <Text style={styles.badgeText}>Resolve Ticket</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {item.image && (
         <Image source={{ uri: item.image }} style={styles.queryImage} />

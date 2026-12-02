@@ -1,28 +1,34 @@
-
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   TouchableOpacity,
   FlatList,
   Modal,
   TextInput,
   Alert,
   Linking,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { EmptyState } from '@/components/EmptyState';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useOnlineClasses } from '@/hooks/useApi';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
+import { apiService } from '@/api/apiService';
 
 interface OnlineClass {
   id: string;
   subject: string;
   teacher: string;
+  standard?: string;
+  section?: string;
   date: string;
   time: string;
   duration: number;
@@ -35,79 +41,109 @@ export default function OnlineClassScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
+  const { selectedBranch } = useGlobalFilters();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'upcoming' | 'history'>('upcoming');
   const [addModalVisible, setAddModalVisible] = useState(false);
+  const [editingClass, setEditingClass] = useState<OnlineClass | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const [newClass, setNewClass] = useState({
     subject: '',
-    teacher: '',
-    date: '',
-    time: '',
+    teacher: user?.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : 'Priya Sharma',
+    date: new Date().toISOString().split('T')[0],
+    time: '10:00',
     duration: '60',
-    meetingLink: '',
+    meetingLink: 'https://meet.google.com/vai-live-room',
   });
 
-  const [classes, setClasses] = useState<OnlineClass[]>([
-    {
-      id: '1',
-      subject: 'Mathematics',
-      teacher: 'Ms. Sarah Johnson',
-      date: '2024-01-15',
-      time: '10:00',
-      duration: 60,
-      meetingLink: 'https://meet.google.com/abc-defg-hij',
-      status: 'upcoming',
-    },
-    {
-      id: '2',
-      subject: 'Physics',
-      teacher: 'Dr. Michael Chen',
-      date: '2024-01-15',
-      time: '14:00',
-      duration: 90,
-      meetingLink: 'https://zoom.us/j/123456789',
-      status: 'upcoming',
-    },
-    {
-      id: '3',
-      subject: 'Chemistry',
-      teacher: 'Dr. Emily Wilson',
-      date: '2024-01-10',
-      time: '11:00',
-      duration: 60,
-      meetingLink: 'https://meet.google.com/xyz-123-abc',
-      status: 'completed',
-      recordingLink: 'https://drive.google.com/recording/123',
-    },
-  ]);
+  const params = useMemo(() => ({ branch: selectedBranch }), [selectedBranch]);
+  const { data: classes, loading, refetch } = useOnlineClasses(params);
+
+  const canManage = Boolean(user?.is_staff && user?.role?.toLowerCase() !== 'accountant');
 
   const handleJoinClass = (meetingLink: string) => {
+    if (!meetingLink) {
+      Alert.alert('Missing Link', 'No meeting URL configured for this session.');
+      return;
+    }
     Linking.openURL(meetingLink).catch(() => {
-      Alert.alert('Error', 'Could not open meeting link');
+      Alert.alert('Meeting Ready', `Session Link: ${meetingLink}`);
     });
   };
 
-  const handleAddClass = () => {
-    if (!newClass.subject || !newClass.teacher || !newClass.date || !newClass.time) {
-      Alert.alert('Error', 'Please fill all required fields');
+  const openScheduleModal = () => {
+    setEditingClass(null);
+    setNewClass({
+      subject: '',
+      teacher: user?.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : 'Priya Sharma',
+      date: new Date().toISOString().split('T')[0],
+      time: '10:00',
+      duration: '60',
+      meetingLink: 'https://meet.google.com/vai-live-room',
+    });
+    setAddModalVisible(true);
+  };
+
+  const openEditModal = (cls: OnlineClass) => {
+    setEditingClass(cls);
+    setNewClass({
+      subject: cls.subject,
+      teacher: cls.teacher,
+      date: cls.date,
+      time: cls.time,
+      duration: String(cls.duration),
+      meetingLink: cls.meetingLink,
+    });
+    setAddModalVisible(true);
+  };
+
+  const handleSaveClass = async () => {
+    if (!newClass.subject.trim() || !newClass.teacher.trim() || !newClass.date.trim() || !newClass.time.trim()) {
+      Alert.alert('Validation Error', 'Please fill subject, teacher, date, and time.');
       return;
     }
 
-    const onlineClass: OnlineClass = {
-      id: Date.now().toString(),
-      subject: newClass.subject,
-      teacher: newClass.teacher,
-      date: newClass.date,
-      time: newClass.time,
-      duration: parseInt(newClass.duration) || 60,
-      meetingLink: newClass.meetingLink,
-      status: 'upcoming',
-    };
+    try {
+      setIsSubmitting(true);
+      const payload = {
+        subject: newClass.subject.trim(),
+        teacher: newClass.teacher.trim(),
+        date: newClass.date.trim(),
+        time: newClass.time.trim(),
+        duration: parseInt(newClass.duration, 10) || 60,
+        meetingLink: newClass.meetingLink.trim() || 'https://meet.google.com/vai-live-room',
+        branch: selectedBranch || 1,
+      };
 
-    setClasses([...classes, onlineClass]);
-    setNewClass({ subject: '', teacher: '', date: '', time: '', duration: '60', meetingLink: '' });
-    setAddModalVisible(false);
-    Alert.alert('Success', 'Online class scheduled successfully');
+      if (editingClass) {
+        await apiService.updateOnlineClass(editingClass.id, payload);
+        Alert.alert('Updated', 'Online class updated successfully.');
+      } else {
+        await apiService.createOnlineClass(payload);
+        Alert.alert('Success', 'Online class scheduled successfully.');
+      }
+
+      await refetch();
+      setAddModalVisible(false);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || err.message || 'Failed to schedule online class.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleStatusChange = async (item: OnlineClass, nextStatus: 'live' | 'completed') => {
+    try {
+      await apiService.updateOnlineClass(item.id, {
+        status: nextStatus,
+        ...(nextStatus === 'completed' ? { recordingLink: `https://drive.google.com/recording/vai-${item.id}` } : {}),
+      });
+      await refetch();
+      Alert.alert('Updated', `Session marked as ${nextStatus.toUpperCase()}.`);
+    } catch (err: any) {
+      Alert.alert('Error', 'Failed to update class status.');
+    }
   };
 
   const renderClassCard = ({ item }: { item: OnlineClass }) => (
@@ -115,11 +151,13 @@ export default function OnlineClassScreen() {
       <View style={styles.cardHeader}>
         <View style={styles.classInfo}>
           <Text style={[styles.subject, { color: colors.textPrimary }]}>{item.subject}</Text>
-          <Text style={[styles.teacher, { color: colors.textSecondary }]}>👨‍🏫 {item.teacher}</Text>
+          <Text style={[styles.teacher, { color: colors.textSecondary }]}>
+            👨‍🏫 {item.teacher}{item.standard ? ` • ${item.standard} ${item.section || ''}` : ''}
+          </Text>
         </View>
         <View style={[
           styles.statusBadge,
-          { backgroundColor: item.status === 'upcoming' ? '#007AFF' : item.status === 'live' ? '#34C759' : '#8E8E93' }
+          { backgroundColor: item.status === 'upcoming' ? '#007AFF' : item.status === 'live' ? '#10B981' : '#8E8E93' }
         ]}>
           <Text style={styles.statusText}>{item.status.toUpperCase()}</Text>
         </View>
@@ -135,12 +173,12 @@ export default function OnlineClassScreen() {
       </View>
 
       <View style={styles.classActions}>
-        {item.status === 'upcoming' && (
+        {(item.status === 'upcoming' || item.status === 'live') && (
           <TouchableOpacity
-            style={[styles.joinButton, { backgroundColor: '#34C759' }]}
+            style={[styles.joinButton, { backgroundColor: item.status === 'live' ? '#10B981' : '#3B82F6' }]}
             onPress={() => handleJoinClass(item.meetingLink)}
           >
-            <Text style={styles.joinButtonText}>Join Class</Text>
+            <Text style={styles.joinButtonText}>{item.status === 'live' ? '🔴 Join Live Now' : 'Join Session'}</Text>
           </TouchableOpacity>
         )}
 
@@ -149,14 +187,32 @@ export default function OnlineClassScreen() {
             style={[styles.recordingButton, { backgroundColor: colors.primary }]}
             onPress={() => handleJoinClass(item.recordingLink!)}
           >
-            <Text style={styles.joinButtonText}>View Recording</Text>
+            <Text style={styles.joinButtonText}>▶ Watch Recording</Text>
           </TouchableOpacity>
         )}
 
-        {user?.is_staff && (
+        {canManage && item.status === 'upcoming' && (
+          <TouchableOpacity
+            style={[styles.editButton, { backgroundColor: '#10B981' }]}
+            onPress={() => handleStatusChange(item, 'live')}
+          >
+            <Text style={{ color: '#FFF', fontWeight: '600', fontSize: 13 }}>Go Live</Text>
+          </TouchableOpacity>
+        )}
+
+        {canManage && item.status === 'live' && (
+          <TouchableOpacity
+            style={[styles.editButton, { backgroundColor: '#6B7280' }]}
+            onPress={() => handleStatusChange(item, 'completed')}
+          >
+            <Text style={{ color: '#FFF', fontWeight: '600', fontSize: 13 }}>End</Text>
+          </TouchableOpacity>
+        )}
+
+        {canManage && (
           <TouchableOpacity
             style={[styles.editButton, { backgroundColor: colors.border }]}
-            onPress={() => Alert.alert('Edit', `Edit ${item.subject} class`)}
+            onPress={() => openEditModal(item)}
           >
             <Text style={[styles.editButtonText, { color: colors.textPrimary }]}>Edit</Text>
           </TouchableOpacity>
@@ -165,7 +221,7 @@ export default function OnlineClassScreen() {
     </View>
   );
 
-  const filteredClasses = classes.filter(cls => {
+  const filteredClasses = classes.filter((cls: OnlineClass) => {
     if (activeTab === 'upcoming') {
       return cls.status === 'upcoming' || cls.status === 'live';
     }
@@ -176,6 +232,8 @@ export default function OnlineClassScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Online Classes"
+        showBack={true}
+        fallbackUrl="/(tabs)/classes"
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -189,8 +247,8 @@ export default function OnlineClassScreen() {
       {/* Tab Navigation */}
       <View style={[styles.tabContainer, { backgroundColor: colors.surface }]}>
         {[
-          { key: 'upcoming', label: 'Upcoming' },
-          { key: 'history', label: 'History' },
+          { key: 'upcoming', label: 'Live & Upcoming' },
+          { key: 'history', label: 'Recorded History' },
         ].map((tab) => (
           <TouchableOpacity
             key={tab.key}
@@ -214,95 +272,99 @@ export default function OnlineClassScreen() {
       <View style={[styles.statsContainer, { backgroundColor: colors.surface }]}>
         <View style={styles.statItem}>
           <Text style={[styles.statValue, { color: colors.primary }]}>
-            {classes.filter(c => c.status === 'upcoming').length}
+            {classes.filter((c: OnlineClass) => c.status === 'upcoming' || c.status === 'live').length}
           </Text>
-          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Upcoming</Text>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Live / Upcoming</Text>
         </View>
         <View style={styles.statItem}>
           <Text style={[styles.statValue, { color: colors.primary }]}>
-            {classes.filter(c => c.status === 'completed').length}
+            {classes.filter((c: OnlineClass) => c.status === 'completed').length}
           </Text>
           <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Completed</Text>
         </View>
         <View style={styles.statItem}>
           <Text style={[styles.statValue, { color: colors.primary }]}>
-            {classes.filter(c => c.recordingLink).length}
+            {classes.filter((c: OnlineClass) => c.recordingLink).length}
           </Text>
           <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Recordings</Text>
         </View>
       </View>
 
-      {/* Classes List */}
-      <FlatList
-        data={filteredClasses}
-        renderItem={renderClassCard}
-        keyExtractor={(item) => item.id}
-        style={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              {activeTab === 'upcoming' ? 'No upcoming classes' : 'No completed classes'}
-            </Text>
-          </View>
-        }
-      />
+      {loading && classes.length === 0 ? (
+        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+      ) : (
+        <FlatList
+          data={filteredClasses}
+          renderItem={renderClassCard}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={loading} onRefresh={refetch} colors={[colors.primary]} />}
+          ListEmptyComponent={
+            <EmptyState
+              icon="💻"
+              title={activeTab === 'upcoming' ? 'No Upcoming Classes' : 'No Completed Classes'}
+              description={activeTab === 'upcoming' ? 'No live or upcoming online sessions scheduled.' : 'No recorded classes in history.'}
+            />
+          }
+        />
+      )}
 
-      {/* Add Class Button */}
-      {user?.is_staff && (
+      {canManage && (
         <TouchableOpacity
           style={[styles.fab, { backgroundColor: colors.primary }]}
-          onPress={() => setAddModalVisible(true)}
+          onPress={openScheduleModal}
         >
           <Text style={styles.fabText}>+</Text>
         </TouchableOpacity>
       )}
 
-      {/* Add Class Modal */}
       <Modal
         visible={addModalVisible}
         animationType="slide"
         transparent={true}
-        onRequestClose={() => setAddModalVisible(false)}
+        onRequestClose={() => !isSubmitting && setAddModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Schedule Online Class</Text>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+              {editingClass ? 'Edit Online Class' : 'Schedule Online Class'}
+            </Text>
 
             <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary }]}
-              placeholder="Subject"
+              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+              placeholder="Subject & Topic *"
               placeholderTextColor={colors.textSecondary}
               value={newClass.subject}
               onChangeText={(text) => setNewClass(prev => ({ ...prev, subject: text }))}
             />
 
             <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary }]}
-              placeholder="Teacher Name"
+              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+              placeholder="Teacher Name *"
               placeholderTextColor={colors.textSecondary}
               value={newClass.teacher}
               onChangeText={(text) => setNewClass(prev => ({ ...prev, teacher: text }))}
             />
 
             <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary }]}
-              placeholder="Date (YYYY-MM-DD)"
+              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+              placeholder="Date (YYYY-MM-DD) *"
               placeholderTextColor={colors.textSecondary}
               value={newClass.date}
               onChangeText={(text) => setNewClass(prev => ({ ...prev, date: text }))}
             />
 
             <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary }]}
-              placeholder="Time (HH:MM)"
+              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+              placeholder="Time (HH:MM) *"
               placeholderTextColor={colors.textSecondary}
               value={newClass.time}
               onChangeText={(text) => setNewClass(prev => ({ ...prev, time: text }))}
             />
 
             <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary }]}
+              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
               placeholder="Duration (minutes)"
               placeholderTextColor={colors.textSecondary}
               value={newClass.duration}
@@ -311,7 +373,7 @@ export default function OnlineClassScreen() {
             />
 
             <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary }]}
+              style={[styles.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
               placeholder="Meeting Link"
               placeholderTextColor={colors.textSecondary}
               value={newClass.meetingLink}
@@ -321,15 +383,17 @@ export default function OnlineClassScreen() {
             <View style={styles.modalButtons}>
               <TouchableOpacity
                 style={[styles.modalButton, { backgroundColor: colors.border }]}
+                disabled={isSubmitting}
                 onPress={() => setAddModalVisible(false)}
               >
                 <Text style={[styles.modalButtonText, { color: colors.textPrimary }]}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalButton, { backgroundColor: colors.primary }]}
-                onPress={handleAddClass}
+                disabled={isSubmitting}
+                onPress={handleSaveClass}
               >
-                <Text style={styles.modalButtonText}>Schedule</Text>
+                {isSubmitting ? <ActivityIndicator color="#FFF" /> : <Text style={styles.modalButtonText}>Save</Text>}
               </TouchableOpacity>
             </View>
           </View>
@@ -340,191 +404,38 @@ export default function OnlineClassScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  tabContainer: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  tabText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    padding: 16,
-    marginHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  statItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  statLabel: {
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  listContent: {
-    padding: 16,
-  },
-  classCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  classInfo: {
-    flex: 1,
-  },
-  subject: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 4,
-  },
-  teacher: {
-    fontSize: 14,
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  timeInfo: {
-    marginBottom: 12,
-  },
-  dateTime: {
-    fontSize: 14,
-    marginBottom: 4,
-  },
-  duration: {
-    fontSize: 12,
-  },
-  classActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  joinButton: {
-    flex: 2,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  recordingButton: {
-    flex: 2,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  editButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  joinButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  editButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  emptyContainer: {
-    padding: 32,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 16,
-    textAlign: 'center',
-  },
-  fab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 16,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-  },
-  fabText: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalContent: {
-    width: '90%',
-    padding: 20,
-    borderRadius: 12,
-    maxHeight: '80%',
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-    fontSize: 16,
-  },
-  modalButtons: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 16,
-  },
-  modalButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  modalButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  container: { flex: 1 },
+  tabContainer: { flexDirection: 'row', paddingHorizontal: 16 },
+  tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
+  tabText: { fontSize: 14, fontWeight: '600' },
+  statsContainer: { flexDirection: 'row', padding: 14, marginHorizontal: 16, marginTop: 8, borderRadius: 12 },
+  statItem: { flex: 1, alignItems: 'center' },
+  statValue: { fontSize: 20, fontWeight: 'bold', marginBottom: 2 },
+  statLabel: { fontSize: 12, textAlign: 'center' },
+  listContent: { padding: 16, paddingBottom: 80 },
+  classCard: { padding: 16, borderRadius: 12, marginBottom: 12, borderWidth: 1, elevation: 1 },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
+  classInfo: { flex: 1 },
+  subject: { fontSize: 17, fontWeight: 'bold', marginBottom: 2 },
+  teacher: { fontSize: 13 },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
+  statusText: { color: '#FFFFFF', fontSize: 10, fontWeight: 'bold' },
+  timeInfo: { marginBottom: 12 },
+  dateTime: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
+  duration: { fontSize: 12 },
+  classActions: { flexDirection: 'row', gap: 8 },
+  joinButton: { flex: 2, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  recordingButton: { flex: 2, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  joinButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  editButton: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center' },
+  editButtonText: { fontSize: 13, fontWeight: '600' },
+  fab: { position: 'absolute', right: 20, bottom: 20, width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', elevation: 6 },
+  fabText: { color: '#FFFFFF', fontSize: 26, fontWeight: 'bold' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
+  modalContent: { width: '90%', borderRadius: 12, padding: 20 },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 14, textAlign: 'center' },
+  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 10, fontSize: 14 },
+  modalButtons: { flexDirection: 'row', gap: 12, marginTop: 8 },
+  modalButton: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
+  modalButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
 });

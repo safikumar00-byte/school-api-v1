@@ -1,32 +1,37 @@
-
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
+  ScrollView,
   TextInput,
   TouchableOpacity,
-  ScrollView,
   ActivityIndicator,
-  Alert,
   RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
-import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useChatMessages } from '@/hooks/useApi';
 import { apiService } from '@/api/apiService';
 
 interface ChatMessage {
   id: number;
   message: string;
-  sender: any;
-  receiver: any;
+  sender: number | { id: number; first_name?: string; last_name?: string; email?: string };
+  sender_id?: number;
+  sender_name?: string;
+  sender_role?: string;
+  receiver: number;
   timestamp: string;
-  is_read: boolean;
+  is_read?: boolean;
+  is_own?: boolean;
+  is_group?: boolean;
   message_type?: string;
 }
 
@@ -36,117 +41,195 @@ interface ChatPartner {
   email: string;
   role?: string;
   is_online?: boolean;
+  is_group?: boolean;
+  last_message?: string | null;
+  last_message_time?: string | null;
+  unread_count?: number;
 }
 
 export default function ChatScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const { width } = useWindowDimensions();
+  const isCompactLayout = width < 640;
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const [selectedChat, setSelectedChat] = useState<ChatPartner | null>(null);
   const [message, setMessage] = useState('');
   const [chatPartners, setChatPartners] = useState<ChatPartner[]>([]);
+  const [partnersLoading, setPartnersLoading] = useState(true);
+  const [partnersError, setPartnersError] = useState<string | null>(null);
+  const [selectedChat, setSelectedChat] = useState<ChatPartner | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [partnerFilter, setPartnerFilter] = useState<'all' | 'direct' | 'groups'>('all');
+  const [partnerSearch, setPartnerSearch] = useState('');
+  const scrollViewRef = useRef<ScrollView>(null);
 
-  const { 
-    data: messages, 
-    loading: messagesLoading, 
-    error: messagesError, 
-    refetch: refetchMessages 
-  } = useChatMessages(
-    selectedChat ? { 
-      sender: user?.id,
-      receiver: selectedChat.id,
-      ordering: 'timestamp'
-    } : {}
-  );
-
-  const fetchChatPartners = async () => {
+  const loadChatPartners = useCallback(async (autoSelect = false) => {
     try {
-      const partners = await apiService.getChatWith();
-      setChatPartners(partners || []);
-    } catch (error) {
-      console.error('Error fetching chat partners:', error);
+      setPartnersLoading(true);
+      setPartnersError(null);
+      const data = await apiService.getChatWith();
+      const list = Array.isArray(data) ? data : (data?.results || []);
+      setChatPartners(list);
+      if (autoSelect && list.length > 0) {
+        setSelectedChat((prev) => {
+          if (prev && list.some((p: ChatPartner) => p.id === prev.id)) {
+            return list.find((p: ChatPartner) => p.id === prev.id) || list[0];
+          }
+          return list[0];
+        });
+      } else if (list.length === 0) {
+        setSelectedChat(null);
+      }
+    } catch (err: any) {
+      setPartnersError(err?.response?.data?.detail || err?.message || 'Failed to load contacts');
+    } finally {
+      setPartnersLoading(false);
+    }
+  }, []);
+
+  const loadMessages = useCallback(async (partner: ChatPartner | null, silent = false) => {
+    if (!partner) {
+      setMessages([]);
+      return;
+    }
+    try {
+      if (!silent) setMessagesLoading(true);
+      setMessagesError(null);
+      const res = await apiService.getChatMessages({
+        partner_id: partner.id,
+        ordering: 'timestamp',
+      });
+      setMessages(Array.isArray(res?.results) ? res.results : []);
+    } catch (err: any) {
+      setMessagesError(err?.response?.data?.detail || err?.message || 'Failed to load messages');
+    } finally {
+      if (!silent) setMessagesLoading(false);
+    }
+  }, []);
+
+  // Reload contacts cleanly whenever persona / authenticated user changes
+  useEffect(() => {
+    setSelectedChat(null);
+    setMessages([]);
+    loadChatPartners(true);
+  }, [user?.id, loadChatPartners]);
+
+  useEffect(() => {
+    if (selectedChat) {
+      loadMessages(selectedChat);
+    }
+  }, [selectedChat?.id, loadMessages]);
+
+  useEffect(() => {
+    if (!selectedChat) return;
+    const interval = setInterval(() => {
+      loadMessages(selectedChat, true);
+    }, 8000);
+    return () => clearInterval(interval);
+  }, [selectedChat, loadMessages]);
+
+  const handleSelectPartner = async (partner: ChatPartner) => {
+    setSendError(null);
+    setSelectedChat(partner);
+    if ((partner.unread_count || 0) > 0) {
+      try {
+        await apiService.markAsRead({ partner_id: partner.id });
+        setChatPartners((prev) =>
+          prev.map((p) => (p.id === partner.id ? { ...p, unread_count: 0 } : p))
+        );
+      } catch {
+        // non-fatal
+      }
     }
   };
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    try {
-      await Promise.all([
-        fetchChatPartners(),
-        refetchMessages()
-      ]);
-    } catch (error) {
-      console.error('Error refreshing chat:', error);
-    } finally {
-      setRefreshing(false);
+    await loadChatPartners(false);
+    if (selectedChat) {
+      await loadMessages(selectedChat);
     }
+    setRefreshing(false);
   };
 
   const sendMessage = async () => {
-    if (!message.trim() || !selectedChat || sending) return;
+    const trimmed = message.trim();
+    if (!trimmed || !selectedChat || sending) return;
 
     setSending(true);
+    setSendError(null);
     try {
       await apiService.sendChatMessage({
-        message: message.trim(),
+        message: trimmed,
         receiver: selectedChat.id,
-        message_type: 'text'
+        message_type: 'text',
       });
-      
       setMessage('');
-      await refetchMessages();
-      
-      // Scroll to bottom after sending
+      await Promise.all([loadMessages(selectedChat, true), loadChatPartners(false)]);
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 100);
-    } catch (error) {
-      console.error('Error sending message:', error);
-      Alert.alert('Error', 'Failed to send message');
+    } catch (err: any) {
+      setSendError(err?.response?.data?.detail || err?.message || 'Failed to send message');
     } finally {
       setSending(false);
     }
   };
 
-  const markAsRead = async (messageId: number) => {
-    try {
-      await apiService.markAsRead({ message_id: messageId });
-    } catch (error) {
-      console.error('Error marking message as read:', error);
-    }
-  };
-
-  const checkUserOnline = async (userId: number) => {
-    try {
-      const response = await apiService.isUserOnline(userId);
-      return response?.is_online || false;
-    } catch (error) {
-      console.error('Error checking user online status:', error);
-      return false;
-    }
-  };
-
   const formatTime = (timestamp: string) => {
-    const date = new Date(timestamp);
-    return date.toLocaleTimeString('en-US', { 
-      hour: '2-digit', 
-      minute: '2-digit' 
-    });
+    try {
+      return new Date(timestamp).toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+    } catch {
+      return '';
+    }
   };
+
+  const filteredPartners = useMemo(() => {
+    return chatPartners.filter((partner) => {
+      if (partnerFilter === 'groups' && !partner.is_group) return false;
+      if (partnerFilter === 'direct' && partner.is_group) return false;
+      if (partnerSearch.trim()) {
+        const q = partnerSearch.toLowerCase();
+        return (
+          partner.name.toLowerCase().includes(q) ||
+          (partner.role || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [chatPartners, partnerFilter, partnerSearch]);
+
+  const totalUnread = useMemo(
+    () => chatPartners.reduce((sum, p) => sum + (p.unread_count || 0), 0),
+    [chatPartners]
+  );
 
   const renderMessage = (msg: ChatMessage, index: number) => {
-    const isOwnMessage = msg.sender?.id === user?.id;
-    
+    const senderNumericId =
+      msg.sender_id ?? (typeof msg.sender === 'number' ? msg.sender : msg.sender?.id);
+    const isOwnMessage = Boolean(msg.is_own) || senderNumericId === user?.id;
+    const senderLabel =
+      msg.sender_name ||
+      (typeof msg.sender === 'object' && msg.sender?.first_name
+        ? `${msg.sender.first_name} ${msg.sender.last_name || ''}`.trim()
+        : undefined);
+
     return (
       <View
         key={msg.id || index}
         style={[
           styles.messageContainer,
-          isOwnMessage ? styles.ownMessageContainer : styles.otherMessageContainer
+          isOwnMessage ? styles.ownMessageContainer : styles.otherMessageContainer,
         ]}
       >
         <View
@@ -154,14 +237,20 @@ export default function ChatScreen() {
             styles.messageBubble,
             {
               backgroundColor: isOwnMessage ? colors.primary : colors.surface,
-              alignSelf: isOwnMessage ? 'flex-end' : 'flex-start'
-            }
+              borderWidth: isOwnMessage ? 0 : 1,
+              borderColor: colors.border,
+            },
           ]}
         >
+          {!isOwnMessage && selectedChat?.is_group && senderLabel && (
+            <Text style={[styles.groupSenderLabel, { color: colors.primary }]}>
+              {senderLabel}
+            </Text>
+          )}
           <Text
             style={[
               styles.messageText,
-              { color: isOwnMessage ? '#FFFFFF' : colors.textPrimary }
+              { color: isOwnMessage ? '#FFFFFF' : colors.textPrimary },
             ]}
           >
             {msg.message}
@@ -169,10 +258,11 @@ export default function ChatScreen() {
           <Text
             style={[
               styles.messageTime,
-              { color: isOwnMessage ? '#FFFFFF90' : colors.textSecondary }
+              { color: isOwnMessage ? 'rgba(255,255,255,0.75)' : colors.textSecondary },
             ]}
           >
             {formatTime(msg.timestamp)}
+            {isOwnMessage && msg.is_read ? ' • Read' : ''}
           </Text>
         </View>
       </View>
@@ -184,48 +274,50 @@ export default function ChatScreen() {
       key={partner.id}
       style={[
         styles.partnerItem,
-        { 
-          backgroundColor: selectedChat?.id === partner.id ? colors.primary + '20' : 'transparent',
-          borderBottomColor: colors.border
-        }
+        {
+          backgroundColor:
+            selectedChat?.id === partner.id ? colors.primary + '15' : 'transparent',
+          borderBottomColor: colors.border,
+        },
       ]}
-      onPress={() => setSelectedChat(partner)}
+      onPress={() => handleSelectPartner(partner)}
     >
       <View style={styles.partnerInfo}>
         <View style={styles.partnerHeader}>
-          <Text style={[styles.partnerName, { color: colors.textPrimary }]}>
-            {partner.name}
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.partnerName,
+              {
+                color: selectedChat?.id === partner.id ? colors.primary : colors.textPrimary,
+              },
+            ]}
+          >
+            {partner.is_group ? `# ${partner.name}` : partner.name}
           </Text>
-          {partner.is_online && (
-            <View style={styles.onlineIndicator} />
+          {(partner.unread_count || 0) > 0 && (
+            <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>
+              <Text style={styles.unreadBadgeText}>{partner.unread_count}</Text>
+            </View>
           )}
+          {partner.is_online && <View style={styles.onlineIndicator} />}
         </View>
-        <Text style={[styles.partnerRole, { color: colors.textSecondary }]}>
-          {partner.role || partner.email}
+        <Text numberOfLines={1} style={[styles.partnerRole, { color: colors.textSecondary }]}>
+          {partner.role || 'Staff Member'}
         </Text>
+        {partner.last_message ? (
+          <Text numberOfLines={1} style={[styles.partnerPreview, { color: colors.textSecondary }]}>
+            {partner.last_message}
+          </Text>
+        ) : null}
       </View>
     </TouchableOpacity>
   );
 
-  useEffect(() => {
-    fetchChatPartners();
-  }, []);
-
-  useEffect(() => {
-    // Auto-refresh messages every 30 seconds
-    const interval = setInterval(() => {
-      if (selectedChat) {
-        refetchMessages();
-      }
-    }, 30000);
-
-    return () => clearInterval(interval);
-  }, [selectedChat, refetchMessages]);
-
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
-        title="Chat"
+        title={totalUnread > 0 ? `Chat & Messages (${totalUnread})` : 'Chat & Messages'}
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -237,42 +329,132 @@ export default function ChatScreen() {
       />
 
       <View style={styles.content}>
-        <View style={styles.chatContainer}>
-          {/* Chat Partners Sidebar */}
-          <View style={[styles.sidebar, { backgroundColor: colors.surface, borderRightColor: colors.border }]}>
-            <Text style={[styles.sidebarTitle, { color: colors.textPrimary }]}>
-              Contacts
-            </Text>
-            <ScrollView
-              style={styles.partnersList}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={handleRefresh}
-                  colors={[colors.primary]}
-                  tintColor={colors.primary}
-                />
-              }
+        <KeyboardAvoidingView
+          style={styles.chatContainer}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 84 : 0}
+        >
+          {/* Chat Partners Sidebar (always shown on wide screens; shown when no chat selected on narrow mobile) */}
+          {(!isCompactLayout || !selectedChat) && (
+            <View
+              style={[
+                styles.sidebar,
+                isCompactLayout && { width: '100%', borderRightWidth: 0 },
+                { backgroundColor: colors.surface, borderRightColor: colors.border },
+              ]}
             >
-              {chatPartners.map(renderChatPartner)}
-            </ScrollView>
-          </View>
+              <View style={[styles.sidebarHeader, { borderBottomColor: colors.border }]}>
+                <Text style={[styles.sidebarTitle, { color: colors.textPrimary }]}>
+                  Conversations
+                </Text>
+                <TextInput
+                  style={[
+                    styles.partnerSearchInput,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                  placeholder="Search contacts..."
+                  placeholderTextColor={colors.textSecondary}
+                  value={partnerSearch}
+                  onChangeText={setPartnerSearch}
+                />
+                <View style={styles.filterRow}>
+                  {(['all', 'direct', 'groups'] as const).map((tab) => (
+                    <TouchableOpacity
+                      key={tab}
+                      onPress={() => setPartnerFilter(tab)}
+                      style={[
+                        styles.filterChip,
+                        {
+                          backgroundColor:
+                            partnerFilter === tab ? colors.primary : colors.background,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '600',
+                          color: partnerFilter === tab ? '#FFFFFF' : colors.textSecondary,
+                        }}
+                      >
+                        {tab === 'all' ? 'All' : tab === 'direct' ? 'People' : 'Groups'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              <ScrollView
+                style={styles.partnersList}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    colors={[colors.primary]}
+                    tintColor={colors.primary}
+                  />
+                }
+              >
+                {partnersLoading && chatPartners.length === 0 ? (
+                  <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  </View>
+                ) : partnersError ? (
+                  <View style={styles.errorContainer}>
+                    <Text style={[styles.errorText, { color: colors.error }]}>
+                      {partnersError}
+                    </Text>
+                  </View>
+                ) : filteredPartners.length === 0 ? (
+                  <View style={styles.emptyContainer}>
+                    <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                      No conversations available
+                    </Text>
+                  </View>
+                ) : (
+                  filteredPartners.map(renderChatPartner)
+                )}
+              </ScrollView>
+            </View>
+          )}
 
           {/* Chat Area */}
-          <View style={styles.chatArea}>
-            {selectedChat ? (
-              <>
-                {/* Chat Header */}
-                <View style={[styles.chatHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.chatHeaderTitle, { color: colors.textPrimary }]}>
-                    {selectedChat.name}
-                  </Text>
-                  <Text style={[styles.chatHeaderSubtitle, { color: colors.textSecondary }]}>
-                    {selectedChat.role || selectedChat.email}
-                  </Text>
-                </View>
+          {(!isCompactLayout || selectedChat) && (
+            <View style={styles.chatArea}>
+              {selectedChat ? (
+                <>
+                  <View
+                    style={[
+                      styles.chatHeader,
+                      { backgroundColor: colors.surface, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 10 },
+                    ]}
+                  >
+                    {isCompactLayout && (
+                      <TouchableOpacity
+                        onPress={() => setSelectedChat(null)}
+                        style={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: colors.border }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Back to contacts"
+                      >
+                        <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>← Contacts</Text>
+                      </TouchableOpacity>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.chatHeaderTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                        {selectedChat.is_group ? `# ${selectedChat.name}` : selectedChat.name}
+                      </Text>
+                      <Text style={[styles.chatHeaderSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {selectedChat.role || selectedChat.email}
+                        {selectedChat.is_online ? ' • Active now' : ''}
+                      </Text>
+                    </View>
+                  </View>
 
-                {/* Messages */}
                 <ScrollView
                   ref={scrollViewRef}
                   style={styles.messagesContainer}
@@ -295,7 +477,10 @@ export default function ChatScreen() {
                       <Text style={[styles.errorText, { color: '#C62828' }]}>
                         {messagesError}
                       </Text>
-                      <TouchableOpacity onPress={refetchMessages} style={styles.retryButton}>
+                      <TouchableOpacity
+                        onPress={() => loadMessages(selectedChat)}
+                        style={styles.retryButton}
+                      >
                         <Text style={[styles.retryText, { color: colors.primary }]}>
                           Retry
                         </Text>
@@ -304,7 +489,7 @@ export default function ChatScreen() {
                   ) : messages.length === 0 ? (
                     <View style={styles.emptyContainer}>
                       <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                        No messages yet. Start a conversation!
+                        No messages yet. Start the conversation!
                       </Text>
                     </View>
                   ) : (
@@ -312,16 +497,26 @@ export default function ChatScreen() {
                   )}
                 </ScrollView>
 
-                {/* Message Input */}
-                <View style={[styles.inputContainer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+                {sendError && (
+                  <View style={styles.sendErrorBanner}>
+                    <Text style={styles.sendErrorText}>{sendError}</Text>
+                  </View>
+                )}
+
+                <View
+                  style={[
+                    styles.inputContainer,
+                    { backgroundColor: colors.surface, borderTopColor: colors.border },
+                  ]}
+                >
                   <TextInput
                     style={[
                       styles.messageInput,
-                      { 
+                      {
                         backgroundColor: colors.background,
                         color: colors.textPrimary,
-                        borderColor: colors.border
-                      }
+                        borderColor: colors.border,
+                      },
                     ]}
                     placeholder="Type a message..."
                     placeholderTextColor={colors.textSecondary}
@@ -333,10 +528,10 @@ export default function ChatScreen() {
                   <TouchableOpacity
                     style={[
                       styles.sendButton,
-                      { 
+                      {
                         backgroundColor: message.trim() ? colors.primary : colors.border,
-                        opacity: sending ? 0.6 : 1
-                      }
+                        opacity: sending ? 0.6 : 1,
+                      },
                     ]}
                     onPress={sendMessage}
                     disabled={!message.trim() || sending}
@@ -352,12 +547,13 @@ export default function ChatScreen() {
             ) : (
               <View style={styles.noChatSelected}>
                 <Text style={[styles.noChatText, { color: colors.textSecondary }]}>
-                  Select a contact to start chatting
+                  Select a contact or group to start chatting
                 </Text>
               </View>
             )}
-          </View>
-        </View>
+            </View>
+          )}
+        </KeyboardAvoidingView>
       </View>
     </SafeAreaView>
   );
@@ -383,15 +579,35 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
   },
   sidebar: {
-    width: 200,
+    width: 230,
     borderRightWidth: 1,
   },
-  sidebarTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    padding: 16,
+  sidebarHeader: {
+    padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
+  },
+  sidebarTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  partnerSearchInput: {
+    height: 34,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  filterChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
   },
   partnersList: {
     flex: 1,
@@ -407,11 +623,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 4,
+    gap: 6,
   },
   partnerName: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     flex: 1,
+  },
+  unreadBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+  },
+  unreadBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
   },
   onlineIndicator: {
     width: 8,
@@ -420,7 +650,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#4CAF50',
   },
   partnerRole: {
-    fontSize: 12,
+    fontSize: 11,
+  },
+  partnerPreview: {
+    fontSize: 11,
+    marginTop: 2,
+    opacity: 0.85,
   },
   chatArea: {
     flex: 1,
@@ -457,6 +692,11 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 16,
   },
+  groupSenderLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
   messageText: {
     fontSize: 14,
     lineHeight: 20,
@@ -464,6 +704,15 @@ const styles = StyleSheet.create({
   messageTime: {
     fontSize: 10,
     marginTop: 4,
+  },
+  sendErrorBanner: {
+    backgroundColor: '#FFEBEE',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  sendErrorText: {
+    color: '#C62828',
+    fontSize: 12,
   },
   inputContainer: {
     flexDirection: 'row',

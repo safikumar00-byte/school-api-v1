@@ -1,14 +1,18 @@
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
+import { useHostelBeds } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 
 interface Booking {
   id: string;
+  bedId: number;
   studentName: string;
   studentPhoto: string;
   class: string;
@@ -21,48 +25,35 @@ interface Booking {
 export default function BookingListScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const { selectedBranch } = useGlobalFilters();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'All' | 'Active' | 'Expired'>('All');
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
 
-  const bookings: Booking[] = [
-    {
-      id: '1',
-      studentName: 'John Smith',
-      studentPhoto: '👤',
-      class: '10-A',
-      roomNumber: 'H101',
-      fromDate: '2024-01-15',
-      toDate: '2024-06-15',
-      status: 'Active'
-    },
-    {
-      id: '2',
-      studentName: 'Emily Johnson',
-      studentPhoto: '👤',
-      class: '11-B',
-      roomNumber: 'H205',
-      fromDate: '2023-08-01',
-      toDate: '2023-12-31',
-      status: 'Expired'
-    },
-    {
-      id: '3',
-      studentName: 'Michael Brown',
-      studentPhoto: '👤',
-      class: '12-A',
-      roomNumber: 'H303',
-      fromDate: '2024-01-10',
-      toDate: '2024-07-10',
-      status: 'Active'
-    }
-  ];
+  const { data: apiBeds = [], refetch: refetchBeds } = useHostelBeds({ branch: selectedBranch });
+
+  const bookings: Booking[] = useMemo(() => {
+    return (Array.isArray(apiBeds) ? apiBeds : [])
+      .filter((b: any) => b.is_occupied && b.student)
+      .map((b: any) => ({
+        id: String(b.id),
+        bedId: b.id,
+        studentName: b.student?.name || 'Resident Student',
+        studentPhoto: '👤',
+        class: b.student?.class_name || 'Grade 10 - A',
+        roomNumber: `${b.room_number || 'Room'} (${b.bed_number})`,
+        fromDate: b.allocation_date || '2026-06-01',
+        toDate: '2027-04-30',
+        status: 'Active' as const,
+      }));
+  }, [apiBeds]);
 
   const filteredBookings = bookings.filter(booking => {
     const matchesSearch = booking.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         booking.class.toLowerCase().includes(searchQuery.toLowerCase());
+                         booking.class.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         booking.roomNumber.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesFilter = filterStatus === 'All' || booking.status === filterStatus;
     return matchesSearch && matchesFilter;
   });
@@ -72,10 +63,18 @@ export default function BookingListScreen() {
     setCancelModalVisible(true);
   };
 
-  const confirmCancelBooking = () => {
-    Alert.alert('Success', 'Booking cancelled successfully');
-    setCancelModalVisible(false);
-    setSelectedBooking(null);
+  const confirmCancelBooking = async () => {
+    if (!selectedBooking) return;
+    try {
+      await apiService.releaseHostelBed(selectedBooking.bedId);
+      refetchBeds();
+      Alert.alert('Success', 'Hostel booking released and bed marked vacant.');
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.detail || 'Failed to cancel booking.');
+    } finally {
+      setCancelModalVisible(false);
+      setSelectedBooking(null);
+    }
   };
 
   const renderBookingCard = (booking: Booking) => (

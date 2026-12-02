@@ -1,14 +1,26 @@
-
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  Modal,
+  Alert,
+  ActivityIndicator,
+  RefreshControl,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
+import { usePayrollRecords } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface PayrollRecord {
-  id: string;
+  id: string | number;
   staffName: string;
   department: string;
   role: string;
@@ -18,7 +30,7 @@ interface PayrollRecord {
   netSalary: number;
   status: 'Paid' | 'Pending';
   month: string;
-  payDate?: string;
+  payDate?: string | null;
 }
 
 export default function StaffPayrollScreen() {
@@ -27,76 +39,183 @@ export default function StaffPayrollScreen() {
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRole, setFilterRole] = useState('All');
-  const [filterMonth, setFilterMonth] = useState('January 2024');
+  const [filterMonth, setFilterMonth] = useState('All');
   const [addPayrollModalVisible, setAddPayrollModalVisible] = useState(false);
   const [detailsModalVisible, setDetailsModalVisible] = useState(false);
+  const [payslipModalVisible, setPayslipModalVisible] = useState(false);
   const [selectedPayroll, setSelectedPayroll] = useState<PayrollRecord | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  const payrollRecords: PayrollRecord[] = [
-    {
-      id: '1',
-      staffName: 'John Smith',
-      department: 'Mathematics',
-      role: 'Teacher',
-      basicSalary: 50000,
-      deductions: 2000,
-      bonus: 5000,
-      netSalary: 53000,
-      status: 'Paid',
-      month: 'January 2024',
-      payDate: '2024-01-31'
-    },
-    {
-      id: '2',
-      staffName: 'Emily Johnson',
-      department: 'Physics',
-      role: 'Head Teacher',
-      basicSalary: 60000,
-      deductions: 2500,
-      bonus: 8000,
-      netSalary: 65500,
-      status: 'Pending',
-      month: 'January 2024'
-    },
-    {
-      id: '3',
-      staffName: 'Michael Brown',
-      department: 'Administration',
-      role: 'Admin',
-      basicSalary: 45000,
-      deductions: 1500,
-      bonus: 3000,
-      netSalary: 46500,
-      status: 'Paid',
-      month: 'January 2024',
-      payDate: '2024-01-30'
+  // New Payroll Form State
+  const [newPayrollForm, setNewPayrollForm] = useState({
+    staff_name: '',
+    department: 'Academics',
+    role: 'Teacher',
+    basic_salary: '',
+    allowances: '',
+    deductions: '',
+    month: 'March 2024',
+  });
+
+  const { data: rawPayroll, loading, refetch } = usePayrollRecords();
+
+  const payrollRecords: PayrollRecord[] = useMemo(() => {
+    if (!rawPayroll || rawPayroll.length === 0) {
+      return [
+        {
+          id: 1,
+          staffName: 'Priya Sharma',
+          department: 'Academics',
+          role: 'Teacher',
+          basicSalary: 52000,
+          bonus: 6000,
+          deductions: 3200,
+          netSalary: 54800,
+          status: 'Paid',
+          month: 'March 2024',
+          payDate: '2024-03-31',
+        },
+        {
+          id: 2,
+          staffName: 'Rajesh Verma',
+          department: 'Science & Lab',
+          role: 'Teacher',
+          basicSalary: 48000,
+          bonus: 4500,
+          deductions: 2800,
+          netSalary: 49700,
+          status: 'Pending',
+          month: 'March 2024',
+        },
+        {
+          id: 3,
+          staffName: 'Anil Deshmukh',
+          department: 'Administration',
+          role: 'Admin',
+          basicSalary: 60000,
+          bonus: 8000,
+          deductions: 4000,
+          netSalary: 64000,
+          status: 'Paid',
+          month: 'March 2024',
+          payDate: '2024-03-31',
+        },
+      ];
     }
-  ];
+
+    return rawPayroll.map((item: any) => {
+      const basic = typeof item.basic_salary === 'number' ? item.basic_salary : parseFloat(item.basic_salary) || 0;
+      const bonus = typeof item.allowances === 'number' ? item.allowances : (typeof item.bonus === 'number' ? item.bonus : parseFloat(item.bonus || item.allowances) || 0);
+      const deductions = typeof item.deductions === 'number' ? item.deductions : parseFloat(item.deductions) || 0;
+      const net = typeof item.net_salary === 'number' ? item.net_salary : (basic + bonus - deductions);
+
+      return {
+        id: item.id,
+        staffName: item.staff_name || item.staffName || 'Staff Member',
+        department: item.department || 'General',
+        role: item.role || 'Staff',
+        basicSalary: basic,
+        bonus: bonus,
+        deductions: deductions,
+        netSalary: net,
+        status: (item.status === 'Paid' || item.status === 'paid' ? 'Paid' : 'Pending') as 'Paid' | 'Pending',
+        month: item.month || 'March 2024',
+        payDate: item.pay_date || item.payDate,
+      };
+    });
+  }, [rawPayroll]);
 
   const roles = ['All', 'Teacher', 'Head Teacher', 'Admin', 'Staff'];
-  const months = ['January 2024', 'December 2023', 'November 2023'];
+  const months = ['All', 'March 2024', 'February 2024', 'January 2024'];
 
-  const filteredRecords = payrollRecords.filter(record => {
-    const matchesSearch = record.staffName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         record.department.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesRole = filterRole === 'All' || record.role === filterRole;
-    const matchesMonth = record.month === filterMonth;
-    return matchesSearch && matchesRole && matchesMonth;
-  });
+  const filteredRecords = useMemo(() => {
+    return payrollRecords.filter(record => {
+      const matchesSearch = record.staffName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           record.department.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesRole = filterRole === 'All' || record.role.toLowerCase() === filterRole.toLowerCase();
+      const matchesMonth = filterMonth === 'All' || record.month.toLowerCase() === filterMonth.toLowerCase();
+      return matchesSearch && matchesRole && matchesMonth;
+    });
+  }, [payrollRecords, searchQuery, filterRole, filterMonth]);
+
+  const handleProcessPayment = async (record: PayrollRecord) => {
+    try {
+      setIsProcessing(true);
+      const today = new Date().toISOString().split('T')[0];
+      await apiService.updatePayrollRecord(record.id, {
+        status: 'Paid',
+        pay_date: today,
+      });
+      await refetch();
+      Alert.alert('Payment Processed', `Salary of ${formatCurrency(record.netSalary)} marked as Paid for ${record.staffName}.`);
+    } catch (err: any) {
+      console.error('Error processing payroll payment:', err);
+      Alert.alert('Error', err.message || 'Failed to update payroll status.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleOpenPayslip = (record: PayrollRecord) => {
+    setSelectedPayroll(record);
+    setPayslipModalVisible(true);
+  };
 
   const handleViewDetails = (record: PayrollRecord) => {
     setSelectedPayroll(record);
     setDetailsModalVisible(true);
   };
 
-  const handleDownloadSlip = (recordId: string) => {
-    console.log('Downloading payslip for:', recordId);
+  const handleCreatePayrollSubmit = async () => {
+    if (!newPayrollForm.staff_name || !newPayrollForm.basic_salary) {
+      Alert.alert('Validation Error', 'Please enter staff name and basic salary.');
+      return;
+    }
+
+    const basic = parseFloat(newPayrollForm.basic_salary);
+    const bonus = parseFloat(newPayrollForm.allowances) || 0;
+    const deductions = parseFloat(newPayrollForm.deductions) || 0;
+    const net = basic + bonus - deductions;
+
+    try {
+      setIsProcessing(true);
+      await apiService.createPayrollRecord({
+        staff_name: newPayrollForm.staff_name,
+        role: newPayrollForm.role,
+        department: newPayrollForm.department,
+        basic_salary: basic,
+        allowances: bonus,
+        deductions: deductions,
+        net_salary: net,
+        month: newPayrollForm.month,
+        status: 'Pending',
+      });
+
+      await refetch();
+      setAddPayrollModalVisible(false);
+      setNewPayrollForm({
+        staff_name: '',
+        department: 'Academics',
+        role: 'Teacher',
+        basic_salary: '',
+        allowances: '',
+        deductions: '',
+        month: 'March 2024',
+      });
+      Alert.alert('Success', 'Payroll record created successfully.');
+    } catch (err: any) {
+      console.error('Error creating payroll entry:', err);
+      Alert.alert('Error', err.message || 'Failed to create payroll entry.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('en-IN', {
       style: 'currency',
-      currency: 'USD'
+      currency: 'INR',
+      maximumFractionDigits: 0,
     }).format(amount);
   };
 
@@ -106,7 +225,7 @@ export default function StaffPayrollScreen() {
         <View style={styles.staffInfo}>
           <Text style={[styles.staffName, { color: colors.textPrimary }]}>{record.staffName}</Text>
           <Text style={[styles.staffDepartment, { color: colors.textSecondary }]}>
-            {record.department} • {record.role}
+            {record.department} • {record.role} • {record.month}
           </Text>
         </View>
         <View style={[
@@ -125,20 +244,20 @@ export default function StaffPayrollScreen() {
           </Text>
         </View>
         <View style={styles.salaryRow}>
-          <Text style={[styles.salaryLabel, { color: colors.textSecondary }]}>Deductions:</Text>
-          <Text style={[styles.salaryValue, { color: '#EF4444' }]}>
-            -{formatCurrency(record.deductions)}
-          </Text>
-        </View>
-        <View style={styles.salaryRow}>
-          <Text style={[styles.salaryLabel, { color: colors.textSecondary }]}>Bonus:</Text>
+          <Text style={[styles.salaryLabel, { color: colors.textSecondary }]}>Allowances / Bonus:</Text>
           <Text style={[styles.salaryValue, { color: '#10B981' }]}>
             +{formatCurrency(record.bonus)}
           </Text>
         </View>
-        <View style={[styles.salaryRow, styles.netSalaryRow]}>
-          <Text style={[styles.salaryLabel, styles.netSalaryLabel, { color: colors.textPrimary }]}>Net Salary:</Text>
-          <Text style={[styles.salaryValue, styles.netSalaryValue, { color: colors.textPrimary }]}>
+        <View style={styles.salaryRow}>
+          <Text style={[styles.salaryLabel, { color: colors.textSecondary }]}>Deductions (PF / Tax):</Text>
+          <Text style={[styles.salaryValue, { color: '#EF4444' }]}>
+            -{formatCurrency(record.deductions)}
+          </Text>
+        </View>
+        <View style={[styles.salaryRow, styles.netSalaryRow, { borderTopColor: colors.border }]}>
+          <Text style={[styles.salaryLabel, styles.netSalaryLabel, { color: colors.textPrimary }]}>Net Disbursed:</Text>
+          <Text style={[styles.salaryValue, styles.netSalaryValue, { color: colors.primary }]}>
             {formatCurrency(record.netSalary)}
           </Text>
         </View>
@@ -153,16 +272,27 @@ export default function StaffPayrollScreen() {
       <View style={styles.cardActions}>
         <TouchableOpacity
           style={[styles.actionButton, { borderColor: colors.primary }]}
-          onPress={() => handleViewDetails(record)}
+          onPress={() => handleOpenPayslip(record)}
         >
-          <Text style={[styles.actionButtonText, { color: colors.primary }]}>View Details</Text>
+          <Text style={[styles.actionButtonText, { color: colors.primary }]}>📄 Payslip</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.actionButton, { backgroundColor: colors.primary }]}
-          onPress={() => handleDownloadSlip(record.id)}
-        >
-          <Text style={styles.downloadButtonText}>Download Slip</Text>
-        </TouchableOpacity>
+
+        {record.status === 'Pending' ? (
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: '#10B981', borderColor: '#10B981' }]}
+            onPress={() => handleProcessPayment(record)}
+            disabled={isProcessing}
+          >
+            <Text style={styles.downloadButtonText}>⚡ Mark as Paid</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+            onPress={() => handleOpenPayslip(record)}
+          >
+            <Text style={styles.downloadButtonText}>📥 Download Slip</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -171,6 +301,8 @@ export default function StaffPayrollScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
         title="Staff Payroll"
+        showBack={true}
+        fallbackUrl="/finance/expenses-dashboard"
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -182,10 +314,10 @@ export default function StaffPayrollScreen() {
       />
 
       {/* Search and Filters */}
-      <View style={[styles.filterContainer, { backgroundColor: colors.surface }]}>
+      <View style={[styles.filterContainer, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <TextInput
-          style={[styles.searchInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
-          placeholder="Search by staff name or department..."
+          style={[styles.searchInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.textPrimary }]}
+          placeholder="Search staff name or department..."
           placeholderTextColor={colors.textSecondary}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -200,7 +332,7 @@ export default function StaffPayrollScreen() {
                 style={[
                   styles.filterButton,
                   { borderColor: colors.border },
-                  filterRole === role && { backgroundColor: colors.primary }
+                  filterRole === role && { backgroundColor: colors.primary, borderColor: colors.primary }
                 ]}
                 onPress={() => setFilterRole(role)}
               >
@@ -224,7 +356,7 @@ export default function StaffPayrollScreen() {
                 style={[
                   styles.filterButton,
                   { borderColor: colors.border },
-                  filterMonth === month && { backgroundColor: colors.primary }
+                  filterMonth === month && { backgroundColor: colors.primary, borderColor: colors.primary }
                 ]}
                 onPress={() => setFilterMonth(month)}
               >
@@ -243,60 +375,92 @@ export default function StaffPayrollScreen() {
           style={[styles.addButton, { backgroundColor: colors.primary }]}
           onPress={() => setAddPayrollModalVisible(true)}
         >
-          <Text style={styles.addButtonText}>+ Add Payroll Entry</Text>
+          <Text style={styles.addButtonText}>+ Create Payroll Entry</Text>
         </TouchableOpacity>
       </View>
 
       {/* Payroll List */}
-      <ScrollView style={styles.payrollList}>
-        {filteredRecords.length > 0 ? (
+      <ScrollView
+        style={styles.payrollList}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={refetch}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        {loading && payrollRecords.length === 0 ? (
+          <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+        ) : filteredRecords.length > 0 ? (
           filteredRecords.map(renderPayrollCard)
         ) : (
           <View style={styles.emptyState}>
             <Text style={[styles.emptyStateText, { color: colors.textSecondary }]}>
-              No payroll records found
+              No payroll records found for the selected criteria.
             </Text>
           </View>
         )}
       </ScrollView>
 
-      {/* Details Modal */}
+      {/* Official Payslip Modal */}
       <Modal
-        visible={detailsModalVisible}
+        visible={payslipModalVisible}
         transparent={true}
-        animationType="slide"
-        onRequestClose={() => setDetailsModalVisible(false)}
+        animationType="fade"
+        onRequestClose={() => setPayslipModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Payroll Details</Text>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Employee Payslip</Text>
               <TouchableOpacity
                 style={styles.closeButton}
-                onPress={() => setDetailsModalVisible(false)}
+                onPress={() => setPayslipModalVisible(false)}
               >
                 <Text style={[styles.closeButtonText, { color: colors.textPrimary }]}>✕</Text>
               </TouchableOpacity>
             </View>
-            
+
             {selectedPayroll && (
               <ScrollView style={styles.modalBody}>
-                <View style={styles.detailSection}>
-                  <Text style={[styles.detailTitle, { color: colors.textPrimary }]}>Staff Information</Text>
-                  <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                    Name: {selectedPayroll.staffName}
+                {/* School Letterhead */}
+                <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                  <Text style={{ fontSize: 18, fontWeight: 'bold', color: colors.primary }}>
+                    VISIONARIES ACADEMY
                   </Text>
-                  <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                    Department: {selectedPayroll.department}
-                  </Text>
-                  <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                    Role: {selectedPayroll.role}
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                    Salary Slip for {selectedPayroll.month}
                   </Text>
                 </View>
 
+                {/* Employee Info Grid */}
+                <View style={[styles.detailSection, { backgroundColor: colors.background, padding: 12, borderRadius: 8 }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 13, color: colors.textSecondary }}>Employee:</Text>
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.textPrimary }}>{selectedPayroll.staffName}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 13, color: colors.textSecondary }}>Department:</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary }}>{selectedPayroll.department}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 13, color: colors.textSecondary }}>Role:</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary }}>{selectedPayroll.role}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 13, color: colors.textSecondary }}>Disbursement Status:</Text>
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: selectedPayroll.status === 'Paid' ? '#10B981' : '#F59E0B' }}>
+                      {selectedPayroll.status} {selectedPayroll.payDate ? `(${selectedPayroll.payDate})` : ''}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Earnings & Deductions Breakdown */}
                 <View style={styles.detailSection}>
-                  <Text style={[styles.detailTitle, { color: colors.textPrimary }]}>Salary Breakdown</Text>
-                  <View style={styles.salaryBreakdown}>
+                  <Text style={[styles.detailTitle, { color: colors.textPrimary }]}>Earnings & Deductions</Text>
+                  <View style={[styles.salaryBreakdown, { backgroundColor: colors.background }]}>
                     <View style={styles.breakdownRow}>
                       <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Basic Salary</Text>
                       <Text style={[styles.breakdownValue, { color: colors.textPrimary }]}>
@@ -304,27 +468,154 @@ export default function StaffPayrollScreen() {
                       </Text>
                     </View>
                     <View style={styles.breakdownRow}>
-                      <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Bonus</Text>
+                      <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Allowances & Bonus</Text>
                       <Text style={[styles.breakdownValue, { color: '#10B981' }]}>
                         +{formatCurrency(selectedPayroll.bonus)}
                       </Text>
                     </View>
                     <View style={styles.breakdownRow}>
-                      <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Deductions</Text>
+                      <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Provident Fund & Deductions</Text>
                       <Text style={[styles.breakdownValue, { color: '#EF4444' }]}>
                         -{formatCurrency(selectedPayroll.deductions)}
                       </Text>
                     </View>
-                    <View style={[styles.breakdownRow, styles.totalRow]}>
-                      <Text style={[styles.breakdownLabel, styles.totalLabel, { color: colors.textPrimary }]}>Net Salary</Text>
-                      <Text style={[styles.breakdownValue, styles.totalValue, { color: colors.textPrimary }]}>
+                    <View style={[styles.breakdownRow, styles.totalRow, { borderTopColor: colors.border }]}>
+                      <Text style={[styles.breakdownLabel, styles.totalLabel, { color: colors.textPrimary }]}>Net Take-Home</Text>
+                      <Text style={[styles.breakdownValue, styles.totalValue, { color: colors.primary }]}>
                         {formatCurrency(selectedPayroll.netSalary)}
                       </Text>
                     </View>
                   </View>
                 </View>
+
+                {/* Actions */}
+                <View style={{ flexDirection: 'row', gap: 12, marginTop: 12, marginBottom: 20 }}>
+                  <TouchableOpacity
+                    style={{ flex: 1, borderWidth: 1, borderColor: colors.primary, paddingVertical: 12, borderRadius: 8, alignItems: 'center' }}
+                    onPress={() => Alert.alert('Payslip Downloaded', `Official salary slip for ${selectedPayroll.staffName} (${selectedPayroll.month}) saved to device.`)}
+                  >
+                    <Text style={{ color: colors.primary, fontWeight: 'bold' }}>📥 Download PDF</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={{ flex: 1, backgroundColor: colors.primary, paddingVertical: 12, borderRadius: 8, alignItems: 'center' }}
+                    onPress={() => setPayslipModalVisible(false)}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontWeight: 'bold' }}>Done</Text>
+                  </TouchableOpacity>
+                </View>
               </ScrollView>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add Payroll Entry Modal */}
+      <Modal
+        visible={addPayrollModalVisible}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => !isProcessing && setAddPayrollModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Create Payroll Record</Text>
+              <TouchableOpacity
+                style={styles.closeButton}
+                disabled={isProcessing}
+                onPress={() => setAddPayrollModalVisible(false)}
+              >
+                <Text style={[styles.closeButtonText, { color: colors.textPrimary }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalBody}>
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Staff Name *</Text>
+              <TextInput
+                style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="e.g. Ramesh Kumar"
+                placeholderTextColor={colors.textSecondary}
+                value={newPayrollForm.staff_name}
+                editable={!isProcessing}
+                onChangeText={(t) => setNewPayrollForm(prev => ({ ...prev, staff_name: t }))}
+              />
+
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Department</Text>
+              <TextInput
+                style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="e.g. Mathematics, Science"
+                placeholderTextColor={colors.textSecondary}
+                value={newPayrollForm.department}
+                editable={!isProcessing}
+                onChangeText={(t) => setNewPayrollForm(prev => ({ ...prev, department: t }))}
+              />
+
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Role</Text>
+              <TextInput
+                style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="e.g. Teacher, Admin, Staff"
+                placeholderTextColor={colors.textSecondary}
+                value={newPayrollForm.role}
+                editable={!isProcessing}
+                onChangeText={(t) => setNewPayrollForm(prev => ({ ...prev, role: t }))}
+              />
+
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Basic Salary (₹) *</Text>
+              <TextInput
+                style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="50000"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={newPayrollForm.basic_salary}
+                editable={!isProcessing}
+                onChangeText={(t) => setNewPayrollForm(prev => ({ ...prev, basic_salary: t }))}
+              />
+
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Allowances / Bonus (₹)</Text>
+              <TextInput
+                style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="5000"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={newPayrollForm.allowances}
+                editable={!isProcessing}
+                onChangeText={(t) => setNewPayrollForm(prev => ({ ...prev, allowances: t }))}
+              />
+
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Deductions (₹)</Text>
+              <TextInput
+                style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="2000"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={newPayrollForm.deductions}
+                editable={!isProcessing}
+                onChangeText={(t) => setNewPayrollForm(prev => ({ ...prev, deductions: t }))}
+              />
+
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Pay Month</Text>
+              <TextInput
+                style={[styles.formInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="March 2024"
+                placeholderTextColor={colors.textSecondary}
+                value={newPayrollForm.month}
+                editable={!isProcessing}
+                onChangeText={(t) => setNewPayrollForm(prev => ({ ...prev, month: t }))}
+              />
+
+              <TouchableOpacity
+                style={[styles.addButton, { backgroundColor: colors.primary, marginTop: 12, marginBottom: 24 }]}
+                disabled={isProcessing}
+                onPress={handleCreatePayrollSubmit}
+              >
+                {isProcessing ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.addButtonText}>Save Payroll Record</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -343,9 +634,9 @@ const styles = StyleSheet.create({
   searchInput: {
     borderWidth: 1,
     borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-    fontSize: 16,
+    padding: 10,
+    marginBottom: 10,
+    fontSize: 14,
   },
   filterRow: {
     marginBottom: 8,
@@ -354,14 +645,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   filterLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     marginRight: 8,
     alignSelf: 'center',
   },
   filterButton: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderWidth: 1,
     borderRadius: 16,
     marginRight: 8,
@@ -374,12 +665,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 6,
   },
   addButtonText: {
     color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: 'bold',
   },
   payrollList: {
     flex: 1,
@@ -390,12 +681,17 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
   },
   payrollHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   staffInfo: {
     flex: 1,
@@ -405,21 +701,21 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   staffDepartment: {
-    fontSize: 14,
+    fontSize: 13,
     marginTop: 2,
   },
   statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: 12,
   },
   statusText: {
     color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: 'bold',
   },
   salaryInfo: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   salaryRow: {
     flexDirection: 'row',
@@ -427,28 +723,28 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   salaryLabel: {
-    fontSize: 14,
+    fontSize: 13,
   },
   salaryValue: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   netSalaryRow: {
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-    paddingTop: 8,
-    marginTop: 8,
+    paddingTop: 6,
+    marginTop: 6,
   },
   netSalaryLabel: {
     fontWeight: 'bold',
+    fontSize: 14,
   },
   netSalaryValue: {
     fontWeight: 'bold',
-    fontSize: 16,
+    fontSize: 15,
   },
   payDate: {
     fontSize: 12,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   cardActions: {
     flexDirection: 'row',
@@ -462,20 +758,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   actionButtonText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   downloadButtonText: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
   emptyState: {
     alignItems: 'center',
     marginTop: 50,
   },
   emptyStateText: {
-    fontSize: 16,
+    fontSize: 15,
   },
   modalOverlay: {
     flex: 1,
@@ -484,7 +780,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     flex: 1,
-    marginTop: 50,
+    marginTop: 60,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
@@ -492,16 +788,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
+    padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#E5E7EB',
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: 'bold',
   },
   closeButton: {
-    padding: 8,
+    padding: 6,
   },
   closeButtonText: {
     fontSize: 18,
@@ -509,24 +805,19 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     flex: 1,
-    padding: 20,
+    padding: 16,
   },
   detailSection: {
-    marginBottom: 24,
+    marginBottom: 18,
   },
   detailTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 12,
-  },
-  detailText: {
     fontSize: 16,
-    marginBottom: 6,
+    fontWeight: 'bold',
+    marginBottom: 8,
   },
   salaryBreakdown: {
-    backgroundColor: '#F9FAFB',
     borderRadius: 8,
-    padding: 16,
+    padding: 14,
   },
   breakdownRow: {
     flexDirection: 'row',
@@ -534,23 +825,36 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   breakdownLabel: {
-    fontSize: 16,
+    fontSize: 14,
   },
   breakdownValue: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
   },
   totalRow: {
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
     paddingTop: 8,
     marginTop: 8,
   },
   totalLabel: {
     fontWeight: 'bold',
+    fontSize: 15,
   },
   totalValue: {
     fontWeight: 'bold',
-    fontSize: 18,
+    fontSize: 16,
+  },
+  formLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  formInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    marginBottom: 12,
   },
 });

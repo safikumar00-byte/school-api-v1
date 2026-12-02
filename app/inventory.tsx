@@ -21,6 +21,7 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { useGlobalFilters } from '@/contexts/GlobalFiltersContext';
 import { ModalDropdownFilter } from '@/components/ModalDropdownFilter';
+import { EmptyState } from '@/components/EmptyState';
 import {
   useInventoryList,
   useInventoryTypes,
@@ -53,28 +54,38 @@ interface InventoryItem {
 
 export default function InventoryScreen() {
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canManageInventory = hasPermission('inventory.manage');
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [assignModalVisible, setAssignModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
-  const [selectedBranch, setSelectedBranch] = useState<number | null>(null);
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState<number | null>(null);
-
 
   // Global filters
   const {
+    selectedBranch,
+    selectedAcademicYear,
+    setSelectedBranch,
+    setSelectedAcademicYear,
     branches,
     academicYears,
     branchesLoading,
-    academicYearsLoading
+    academicYearsLoading,
+    resetFilters,
   } = useGlobalFilters();
 
   // Local filter states
   const [selectedInventoryType, setSelectedInventoryType] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedInventoryType(null);
+  };
+
+  const hasActiveFilters = Boolean(searchQuery || selectedInventoryType !== null);
 
   const branchOptions = useMemo(() => [
     { id: 0, name: 'All Branches' },
@@ -116,7 +127,7 @@ export default function InventoryScreen() {
     return params;
   }, [selectedBranch, selectedAcademicYear]);
 
-  const { data: inventory, isLoading: inventoryLoading } = useInventory(inventoryParams);
+  const { data: inventory, loading: inventoryLoading } = useInventory(inventoryParams);
 
 
   const typesParams = useMemo(() => ({
@@ -146,11 +157,19 @@ export default function InventoryScreen() {
     }
   };
 
+  const getIssuedQuantity = (item: InventoryItem) => {
+    const tracks = Array.isArray(item.inventory_tracking) ? item.inventory_tracking : [];
+    const issued = tracks
+      .filter((t) => ['issued', 'damaged'].includes(String(t.status || '').toLowerCase()))
+      .reduce((sum, t) => sum + (parseInt(String(t.quantity), 10) || 0), 0);
+    const returned = tracks
+      .filter((t) => String(t.status || '').toLowerCase() === 'returned')
+      .reduce((sum, t) => sum + (parseInt(String(t.quantity), 10) || 0), 0);
+    return Math.max(0, issued - returned);
+  };
+
   const getAvailableQuantity = (item: InventoryItem) => {
-    const issuedQuantity = item.inventory_tracking?.reduce((sum, track) => {
-      return track.status === 'Issued' ? sum + track.quantity : sum;
-    }, 0) || 0;
-    return item.quantity - issuedQuantity;
+    return Math.max(0, (item.quantity || 0) - getIssuedQuantity(item));
   };
 
   // Filter options
@@ -158,6 +177,7 @@ export default function InventoryScreen() {
     { label: 'All Types', value: null },
     { label: 'Stationary', value: 'stationary' },
     { label: 'Inventory', value: 'inventory' },
+    { label: 'Low Stock', value: 'low_stock' },
   ], []);
 
   const statusOptions = [
@@ -173,7 +193,8 @@ export default function InventoryScreen() {
 
       const matchesType = !selectedInventoryType ||
         (selectedInventoryType === 'stationary' && item.is_stationary) ||
-        (selectedInventoryType === 'inventory' && !item.is_stationary);
+        (selectedInventoryType === 'inventory' && !item.is_stationary) ||
+        (selectedInventoryType === 'low_stock' && getAvailableQuantity(item) <= ((item as any).minimum_stock || 5));
 
       return matchesSearch && matchesType;
     });
@@ -181,21 +202,32 @@ export default function InventoryScreen() {
 
   const handleAdd = useCallback(async () => {
     try {
-      if (!formData.name || !formData.quantity || !formData.inventory_type_id) {
+      if (!formData.name.trim() || !formData.quantity || !formData.inventory_type_id) {
         Alert.alert('Error', 'Please fill all required fields');
+        return;
+      }
+      const parsedQty = parseInt(formData.quantity, 10);
+      const parsedPrice = parseFloat(formData.price) || 0;
+      if (isNaN(parsedQty) || parsedQty < 0) {
+        Alert.alert('Validation Error', 'Stock quantity cannot be negative.');
+        return;
+      }
+      if (parsedPrice < 0) {
+        Alert.alert('Validation Error', 'Price cannot be negative.');
         return;
       }
 
       const payload = {
-        name: formData.name,
+        name: formData.name.trim(),
         description: formData.description,
-        quantity: parseInt(formData.quantity),
-        price: parseFloat(formData.price) || 0,
-        inventory_type_id: parseInt(formData.inventory_type_id),
+        quantity: parsedQty,
+        price: parsedPrice,
+        inventory_type_id: parseInt(formData.inventory_type_id, 10),
         is_stationary: formData.is_stationary,
         status: formData.status,
         remarks: formData.remarks,
         branch_id: selectedBranch,
+        branch: selectedBranch,
       };
 
       await apiService.createInventory(payload);
@@ -213,7 +245,7 @@ export default function InventoryScreen() {
       refetchItems();
       Alert.alert('Success', 'Inventory item added successfully');
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.message || 'Failed to add inventory item');
+      Alert.alert('Error', error.response?.data?.detail || error.response?.data?.message || 'Failed to add inventory item');
     }
   }, [formData, selectedBranch, refetchItems]);
 
@@ -221,12 +253,23 @@ export default function InventoryScreen() {
     if (!selectedItem) return;
 
     try {
+      const parsedQty = parseInt(formData.quantity, 10);
+      const parsedPrice = parseFloat(formData.price) || 0;
+      if (isNaN(parsedQty) || parsedQty < 0) {
+        Alert.alert('Validation Error', 'Stock quantity cannot be negative.');
+        return;
+      }
+      if (parsedPrice < 0) {
+        Alert.alert('Validation Error', 'Price cannot be negative.');
+        return;
+      }
+
       const payload = {
         id: selectedItem.id,
-        name: formData.name,
+        name: formData.name.trim(),
         description: formData.description,
-        quantity: parseInt(formData.quantity),
-        price: parseFloat(formData.price) || 0,
+        quantity: parsedQty,
+        price: parsedPrice,
         inventory_type_id: formData.inventory_type_id,
         is_stationary: formData.is_stationary,
         status: formData.status,
@@ -250,7 +293,7 @@ export default function InventoryScreen() {
       refetchItems();
       Alert.alert('Success', 'Inventory item updated successfully');
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.message || 'Failed to update inventory item');
+      Alert.alert('Error', error.response?.data?.detail || error.response?.data?.message || 'Failed to update inventory item');
     }
   }, [selectedItem, formData, selectedBranch, refetchItems]);
 
@@ -259,16 +302,25 @@ export default function InventoryScreen() {
 
     try {
       const availableQty = getAvailableQuantity(selectedItem);
-      const requestedQty = parseInt(assignmentData.quantity);
+      const issuedQty = getIssuedQuantity(selectedItem);
+      const requestedQty = parseInt(assignmentData.quantity, 10);
 
-      if (requestedQty > availableQty) {
-        Alert.alert('Error', `Only ${availableQty} items available for assignment`);
+      if (isNaN(requestedQty) || requestedQty <= 0) {
+        Alert.alert('Validation Error', 'Movement quantity must be greater than zero.');
+        return;
+      }
+      if (['Issued', 'Damaged'].includes(assignmentData.status) && requestedQty > availableQty) {
+        Alert.alert('Error', `Only ${availableQty} items available for deduction.`);
+        return;
+      }
+      if (assignmentData.status === 'Returned' && requestedQty > issuedQty) {
+        Alert.alert('Error', `Only ${issuedQty} items currently issued to return.`);
         return;
       }
 
       const payload = {
         inventory: selectedItem.id,
-        room: assignmentData.room_id ? parseInt(assignmentData.room_id) : null,
+        room: assignmentData.room_id ? parseInt(assignmentData.room_id, 10) : null,
         quantity: requestedQty,
         status: assignmentData.status,
         remarks: assignmentData.remarks,
@@ -286,9 +338,9 @@ export default function InventoryScreen() {
         remarks: '',
       });
       refetchItems();
-      Alert.alert('Success', 'Inventory item assigned successfully');
+      Alert.alert('Success', 'Stock movement recorded successfully');
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.message || 'Failed to assign inventory item');
+      Alert.alert('Error', error.response?.data?.detail || error.response?.data?.message || 'Failed to record stock movement');
     }
   }, [selectedItem, assignmentData, refetchItems]);
 
@@ -327,8 +379,10 @@ export default function InventoryScreen() {
               {item.inventory_type?.name || 'Unknown Type'} • {item.is_stationary ? 'Stationary' : 'Inventory'}
             </Text>
           </View>
-          <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-            <Text style={styles.statusText}>{item.status || 'Unknown'}</Text>
+          <View style={[styles.statusBadge, { backgroundColor: availableQty <= ((item as any).minimum_stock || 5) ? '#F59E0B' : getStatusColor(item.status) }]}>
+            <Text style={styles.statusText}>
+              {availableQty <= ((item as any).minimum_stock || 5) ? 'Low Stock' : (item.status || 'Unknown')}
+            </Text>
           </View>
         </View>
 
@@ -369,28 +423,28 @@ export default function InventoryScreen() {
           </View>
         )}
 
-        <View style={styles.itemActions}>
-          <TouchableOpacity
-            style={[styles.actionButton, { borderColor: colors.primary }]}
-            onPress={() => {
-              setSelectedItem(item);
-              setFormData({
-                name: item.name || '',
-                description: item.description || '',
-                quantity: (item.quantity || 0).toString(),
-                price: (item.price || 0).toString(),
-                inventory_type_id: item.inventory_type?.id?.toString() || '',
-                is_stationary: item.is_stationary || false,
-                status: item.status || 'Available',
-                remarks: item.remarks || '',
-              });
-              setEditModalVisible(true);
-            }}
-          >
-            <Text style={[styles.actionButtonText, { color: colors.primary }]}>Edit</Text>
-          </TouchableOpacity>
+        {canManageInventory && (
+          <View style={styles.itemActions}>
+            <TouchableOpacity
+              style={[styles.actionButton, { borderColor: colors.primary }]}
+              onPress={() => {
+                setSelectedItem(item);
+                setFormData({
+                  name: item.name || '',
+                  description: item.description || '',
+                  quantity: (item.quantity || 0).toString(),
+                  price: (item.price || 0).toString(),
+                  inventory_type_id: item.inventory_type?.id?.toString() || '',
+                  is_stationary: item.is_stationary || false,
+                  status: item.status || 'Available',
+                  remarks: item.remarks || '',
+                });
+                setEditModalVisible(true);
+              }}
+            >
+              <Text style={[styles.actionButtonText, { color: colors.primary }]}>Edit</Text>
+            </TouchableOpacity>
 
-          {availableQty > 0 && (
             <TouchableOpacity
               style={[styles.actionButton, { borderColor: '#8B5CF6' }]}
               onPress={() => {
@@ -398,17 +452,17 @@ export default function InventoryScreen() {
                 setAssignModalVisible(true);
               }}
             >
-              <Text style={[styles.actionButtonText, { color: '#8B5CF6' }]}>Assign</Text>
+              <Text style={[styles.actionButtonText, { color: '#8B5CF6' }]}>Stock / Move</Text>
             </TouchableOpacity>
-          )}
 
-          <TouchableOpacity
-            style={[styles.actionButton, { borderColor: '#EF4444' }]}
-            onPress={() => handleDelete(item)}
-          >
-            <Text style={[styles.actionButtonText, { color: '#EF4444' }]}>Delete</Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              style={[styles.actionButton, { borderColor: '#EF4444' }]}
+              onPress={() => handleDelete(item)}
+            >
+              <Text style={[styles.actionButtonText, { color: '#EF4444' }]}>Delete</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     );
   };
@@ -587,15 +641,16 @@ export default function InventoryScreen() {
             </View>
 
             <View style={styles.formGroup}>
-              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Status</Text>
+              <Text style={[styles.formLabel, { color: colors.textPrimary }]}>Movement Type</Text>
               <ModalDropdownFilter
-                label="Select Status"
+                label="Select Movement"
                 selectedValue={assignmentData.status}
                 onValueChange={(value) => setAssignmentData({ ...assignmentData, status: value })}
                 options={[
-                  { label: 'Issued', value: 'Issued' },
-                  { label: 'Assigned', value: 'Assigned' },
-                  { label: 'Damaged', value: 'Damaged' },
+                  { label: 'Issued (Deduct Stock)', value: 'Issued' },
+                  { label: 'Added (Restock)', value: 'Added' },
+                  { label: 'Returned (Restore Issued)', value: 'Returned' },
+                  { label: 'Damaged (Write-off)', value: 'Damaged' },
                 ]}
               />
             </View>
@@ -660,6 +715,19 @@ export default function InventoryScreen() {
               onValueChange={setSelectedAcademicYear}
               compact={true}
             />
+
+            {hasActiveFilters && (
+              <TouchableOpacity
+                style={[styles.resetButton, { borderColor: colors.border }]}
+                onPress={handleResetFilters}
+                accessibilityRole="button"
+                accessibilityLabel="Reset filters"
+              >
+                <Text style={[styles.resetButtonText, { color: colors.primary }]}>
+                  ↺ Reset
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -707,11 +775,13 @@ export default function InventoryScreen() {
             </Text>
           </View>
         ) : filteredItems.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              {searchQuery ? 'No inventory items match your search' : 'No inventory items found'}
-            </Text>
-          </View>
+          <EmptyState
+            icon="📦"
+            title="No Inventory Items Found"
+            description={hasActiveFilters ? "No inventory items match your active search or filter criteria." : "No inventory records available for this branch."}
+            actionText={hasActiveFilters ? "Reset Filters" : undefined}
+            onAction={handleResetFilters}
+          />
         ) : (
           <View style={styles.itemsList}>
             {filteredItems.map(renderInventoryCard)}
@@ -744,6 +814,18 @@ const styles = StyleSheet.create({
   },
   filtersLabel: {
     fontSize: 14,
+    fontWeight: '600',
+  },
+  resetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  resetButtonText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   headerControls: {

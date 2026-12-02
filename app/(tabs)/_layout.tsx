@@ -1,20 +1,20 @@
 
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform, Text } from 'react-native';
+import { Text, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/HapticTab';
-import { IconSymbol } from '@/components/ui/IconSymbol';
 import TabBarBackground from '@/components/ui/TabBarBackground';
-import { Colors } from '@/constants/Colors';
-import { useColorScheme } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
-
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
+  const labelFontSize = isCompact ? 11 : 13;
 
   return (
     <Tabs
@@ -24,8 +24,9 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.tabBar,
           borderTopColor: colors.border,
-          height: 90,
-          paddingTop: 10,
+          height: 60 + Math.max(insets.bottom, 8),
+          paddingTop: 6,
+          paddingBottom: Math.max(insets.bottom, 8),
         },
         headerShown: false,
         tabBarButton: HapticTab,
@@ -36,10 +37,10 @@ export default function TabLayout() {
         options={{
           title: 'Home',
           tabBarIcon: ({ color }) => (
-            <MaterialIcons name="home" size={30} color={color} />
+            <MaterialIcons name="home" size={24} color={color} />
           ),
           tabBarLabel: ({ focused }) => (
-            <Text style={{ fontSize: 18, color: focused ? colors.primary : colors.textSecondary, marginTop: 4 }}>Home</Text>
+            <Text style={{ fontSize: labelFontSize, fontWeight: focused ? '600' : '400', color: focused ? colors.primary : colors.textSecondary, marginTop: 2 }}>Home</Text>
           ),
         }}
       />
@@ -48,10 +49,10 @@ export default function TabLayout() {
         options={{
           title: 'Notifications',
           tabBarIcon: ({ color }) => (
-            <MaterialIcons name="notifications" size={30} color={color} />
+            <MaterialIcons name="notifications" size={24} color={color} />
           ),
           tabBarLabel: ({ focused }) => (
-            <Text style={{ fontSize: 18, color: focused ? colors.primary : colors.textSecondary, marginTop: 4 }}>Notifications</Text>
+            <Text style={{ fontSize: labelFontSize, fontWeight: focused ? '600' : '400', color: focused ? colors.primary : colors.textSecondary, marginTop: 2 }}>Notifications</Text>
           ),
         }}
       />
@@ -60,10 +61,10 @@ export default function TabLayout() {
         options={{
           title: 'Settings',
           tabBarIcon: ({ color }) => (
-            <MaterialIcons name="settings" size={30} color={color} />
+            <MaterialIcons name="settings" size={24} color={color} />
           ),
           tabBarLabel: ({ focused }) => (
-            <Text style={{ fontSize: 16, color: focused ? colors.primary : colors.textSecondary, marginTop: 4 }}>Settings</Text>
+            <Text style={{ fontSize: labelFontSize, fontWeight: focused ? '600' : '400', color: focused ? colors.primary : colors.textSecondary, marginTop: 2 }}>Settings</Text>
           ),
         }}
       />

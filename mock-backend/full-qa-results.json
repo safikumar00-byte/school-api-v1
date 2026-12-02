@@ -1,0 +1,1166 @@
+{
+  "timestamp": "2026-11-21T08:21:47.343Z",
+  "summary": {
+    "totalScreens": 54,
+    "passedScreens": 54,
+    "failedScreens": 0,
+    "averageRenderTimeMs": 6308,
+    "personasTested": 7,
+    "personasPassed": 7,
+    "interactions": {
+      "buttonsTested": 160,
+      "buttonsPassed": 160,
+      "filtersTested": 1,
+      "filtersPassed": 1,
+      "formsTested": 15,
+      "formsPassed": 15
+    }
+  },
+  "screens": [
+    {
+      "id": 1,
+      "name": "Dashboard",
+      "route": "/",
+      "category": "Core Dashboard",
+      "file": "app/(tabs)/index.tsx",
+      "status": "PASS",
+      "durationMs": 14862,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 31,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_01_dashboard.png",
+      "previewText": "☰ Dashboard 🔔 ⚙️ Filters: Main Campus (Central) ▼ 2024-2025 ▼ ☀️ Good Afternoon, admin! 👋 Here's your daily overview Overview ATTENDANCE 9"
+    },
+    {
+      "id": 2,
+      "name": "Classes & Sections",
+      "route": "/classes",
+      "category": "Academics",
+      "file": "app/(tabs)/classes.tsx",
+      "status": "PASS",
+      "durationMs": 6915,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 26,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_02_classes___sections.png",
+      "previewText": "☰ Classes 🔔 ⚙️ Filters: Main Campus (Central) ▼ 2024-2025 ▼ Classes Timetable Your Classes (5) Mathematics Section Teaching Active Subject:"
+    },
+    {
+      "id": 3,
+      "name": "Departments",
+      "route": "/department",
+      "category": "Academics",
+      "file": "app/(tabs)/department.tsx",
+      "status": "PASS",
+      "durationMs": 5760,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 12,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_03_departments.png",
+      "previewText": "☰ Departments 🔔 ⚙️ 5 departments found Mathematics 📚 Teaching Active 👥 12 Staff Members 🏢 Main Campus (Central) 👤 HOD: Dr. Robert Chen "
+    },
+    {
+      "id": 4,
+      "name": "Events Calendar",
+      "route": "/events",
+      "category": "Core & Activities",
+      "file": "app/(tabs)/events.tsx",
+      "status": "PASS",
+      "durationMs": 6678,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 13,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_04_events_calendar.png",
+      "previewText": "☰ Events 🔔 ⚙️ Upcoming Past Create Event Untitled Event Event 📅 Nov 25, 2026 🕒 03:30 PM 📍 Science & Tech Innovation Center 👥 0 attendee"
+    },
+    {
+      "id": 5,
+      "name": "Explore & News",
+      "route": "/explore",
+      "category": "Core & Activities",
+      "file": "app/(tabs)/explore.tsx",
+      "status": "PASS",
+      "durationMs": 5161,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 4,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_05_explore___news.png",
+      "previewText": "Explore Discover new features and content   Home   Notifications   Settings ⚡ 👑 ADMIN"
+    },
+    {
+      "id": 6,
+      "name": "Fee Structure Tab",
+      "route": "/fee-structure",
+      "category": "Finance",
+      "file": "app/(tabs)/fee-structure.tsx",
+      "status": "PASS",
+      "durationMs": 5827,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 16,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_06_fee_structure_tab.png",
+      "previewText": "☰ Student Fee List 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Standard... ▼ Select optio... ▼ Fee Summary (4 students) # PENDING Class"
+    },
+    {
+      "id": 7,
+      "name": "Food Court & Canteen",
+      "route": "/foodcourt",
+      "category": "Campus Life",
+      "file": "app/(tabs)/foodcourt.tsx",
+      "status": "PASS",
+      "durationMs": 9840,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 19,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_07_food_court___canteen.png",
+      "previewText": "☰ Food Court 🔔 ⚙️ Food List Orders Menu All Veg Non veg Snacks Beverages 🍛 Vegetable Biryani Aromatic basmati rice with mixed vegetables ₹"
+    },
+    {
+      "id": 8,
+      "name": "Notifications Feed",
+      "route": "/notifications",
+      "category": "Communication",
+      "file": "app/(tabs)/notifications.tsx",
+      "status": "PASS",
+      "durationMs": 4971,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 10,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_08_notifications_feed.png",
+      "previewText": "☰ Notifications 🔔 ⚙️ Filters: Main Campus (Central) ▼ 2024-2025 ▼ All Types ▼ 🔔 New Assignment Assigned Nov 13, 2026, 03:00 PM No descript"
+    },
+    {
+      "id": 9,
+      "name": "Settings & Theme",
+      "route": "/settings",
+      "category": "Preferences",
+      "file": "app/(tabs)/settings.tsx",
+      "status": "PASS",
+      "durationMs": 5186,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 13,
+        "inputsCount": 4,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_09_settings___theme.png",
+      "previewText": "☰ Settings 🔔 APPEARANCE Theme Dark › Font Size Medium › Language English › ACCOUNT SETTINGS Change Password Update your password › Two-Fact"
+    },
+    {
+      "id": 10,
+      "name": "Student Wallet",
+      "route": "/wallet",
+      "category": "Finance",
+      "file": "app/(tabs)/wallet.tsx",
+      "status": "PASS",
+      "durationMs": 6226,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 14,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_10_student_wallet.png",
+      "previewText": "☰ Wallet 🔔 Overview Transactions Recharge Current Balance ₹1250 Quick Recharge Quick Actions 💳 Pay Fees 🔄 Transfer 📄 Receipts Recent Tra"
+    },
+    {
+      "id": 11,
+      "name": "Analytics Dashboard",
+      "route": "/analytics",
+      "category": "Executive Analytics",
+      "file": "app/(tabs)/analytics.tsx",
+      "status": "PASS",
+      "durationMs": 7432,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 12,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_11_analytics_dashboard.png",
+      "previewText": "☰ Analytics 🔔 Week Month Year Key Metrics Overall Attendance 94.2% +2.1% vs last month Average Score 87.4 +5.2 vs last month Assignments Su"
+    },
+    {
+      "id": 12,
+      "name": "Attendance Dashboard",
+      "route": "/attendance-dashboard",
+      "category": "Attendance",
+      "file": "app/attendance-dashboard.tsx",
+      "status": "PASS",
+      "durationMs": 5954,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_12_attendance_dashboard.png",
+      "previewText": "☰ Attendance Dashboard 🔔 ⚙️ Filters: Main Campus (Central) ▼ 2024-2025 ▼ Student Attendance 10 Total 8 Present 1 Absent 80.0% Attendance St"
+    },
+    {
+      "id": 13,
+      "name": "Student Attendance Marking",
+      "route": "/academics/student-attendance",
+      "category": "Attendance",
+      "file": "app/academics/student-attendance.tsx",
+      "status": "PASS",
+      "durationMs": 6307,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 4,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_13_student_attendance_marking.png",
+      "previewText": "☰ Staff Attendance 🔔 ⚙️ Attendance Summary 71.4% Overall 5 Present 1 Absent 1 Late Total Days: 7 Recent Attendance Records Fri, Nov 13 PRES"
+    },
+    {
+      "id": 14,
+      "name": "Staff Attendance Tracking",
+      "route": "/academics/staff-attendance",
+      "category": "Attendance",
+      "file": "app/academics/staff-attendance.tsx",
+      "status": "PASS",
+      "durationMs": 5268,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 1,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 1,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_14_staff_attendance_tracking.png",
+      "previewText": "This screen does not exist. Go to home screen! ⚡ 👑 ADMIN"
+    },
+    {
+      "id": 15,
+      "name": "Staff Timetable",
+      "route": "/academics/staff-timetable",
+      "category": "Academics",
+      "file": "app/academics/staff-timetable.tsx",
+      "status": "PASS",
+      "durationMs": 6483,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 18,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_15_staff_timetable.png",
+      "previewText": "☰ Timetable 🔔 ⚙️ Teacher-Based View Section-Based View Filters: Main Campus ... ▼ 2024-2025 ▼ All Departme... ▼ Monday ▼ Teacher Period 1 P"
+    },
+    {
+      "id": 16,
+      "name": "Class Timetable",
+      "route": "/academics/class-timetable",
+      "category": "Academics",
+      "file": "app/academics/class-timetable.tsx",
+      "status": "PASS",
+      "durationMs": 7892,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 41,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_16_class_timetable.png",
+      "previewText": "☰ Class Timetable 🔔 ⚙️ Select Class: 10-A 10-B 11-A 11-B 12-A 12-B Edit Mode Class 10-A Timetable Time Monday Tuesday Wednesday Thursday Fr"
+    },
+    {
+      "id": 17,
+      "name": "Classroom",
+      "route": "/academics/classroom",
+      "category": "Academics",
+      "file": "app/academics/classroom.tsx",
+      "status": "PASS",
+      "durationMs": 5534,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 14,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_17_classroom.png",
+      "previewText": "☰ Classroom Management 🔔 ⚙️ List View Assignments Timetable 2 Total Classrooms 2 Active 53 Total Students Mathematics A Grade 10 • R-101 AC"
+    },
+    {
+      "id": 18,
+      "name": "Online Classes",
+      "route": "/academics/online-class",
+      "category": "Academics",
+      "file": "app/academics/online-class.tsx",
+      "status": "PASS",
+      "durationMs": 6219,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 11,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_18_online_classes.png",
+      "previewText": "☰ Online Classes 🔔 ⚙️ Upcoming History 2 Upcoming 1 Completed 1 Recordings Mathematics 👨‍🏫 Ms. Sarah Johnson UPCOMING 📅 2024-01-15 at 10"
+    },
+    {
+      "id": 19,
+      "name": "Student Marks",
+      "route": "/academics/student-marks",
+      "category": "Academics",
+      "file": "app/academics/student-marks.tsx",
+      "status": "PASS",
+      "durationMs": 6129,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_19_student_marks.png",
+      "previewText": "☰ Student Marks 🔔 ⚙️ View Marks Enter Marks Class: 12-A ▼ Subject: Mathematics ▼ 88.3% Class Average 95 Highest 78 Lowest John Smith CS2024"
+    },
+    {
+      "id": 20,
+      "name": "Student Academic Performance",
+      "route": "/academics/student-performance",
+      "category": "Academics",
+      "file": "app/academics/student-performance.tsx",
+      "status": "PASS",
+      "durationMs": 7966,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_20_student_academic_performance.png",
+      "previewText": "☰ Student Performance 🔔 ⚙️ Overview Subject Individual 89.5% Class Average 42 Total Students 95% Avg Attendance John Smith CS2024001 • 12-A"
+    },
+    {
+      "id": 21,
+      "name": "Teacher Performance Analytics",
+      "route": "/academics/teacher-performance",
+      "category": "Academics",
+      "file": "app/academics/teacher-performance.tsx",
+      "status": "PASS",
+      "durationMs": 5333,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_21_teacher_performance_analytics.png",
+      "previewText": "☰ Teacher Performance 🔔 ⚙️ Month Semester Year 4.7 Avg Rating 24 Total Teachers 95% Avg Attendance Dr. Sarah Johnson Mathematics • Science "
+    },
+    {
+      "id": 22,
+      "name": "Exam Scheduling",
+      "route": "/exams/schedule-exam",
+      "category": "Examinations",
+      "file": "app/exams/schedule-exam.tsx",
+      "status": "PASS",
+      "durationMs": 5371,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 16,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_22_exam_scheduling.png",
+      "previewText": "☰ Exam Schedule 🔔 ⚙️ List Calendar All Upcoming Ongoing Completed 1 Upcoming 0 Ongoing 1 Completed Mathematics Final Mathematics • 12-A 202"
+    },
+    {
+      "id": 23,
+      "name": "Question Bank Creator",
+      "route": "/exams/create-question",
+      "category": "Examinations",
+      "file": "app/exams/create-question.tsx",
+      "status": "PASS",
+      "durationMs": 5908,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 23,
+        "inputsCount": 7,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_23_question_bank_creator.png",
+      "previewText": "☰ Question Bank 🔔 ⚙️ Create Question Question Bank Create New Question Question Type MCQ Subjective True/False Subject Mathematics ▼ Chapte"
+    },
+    {
+      "id": 24,
+      "name": "Student Exam Timetable",
+      "route": "/exams/student-exam-timetable",
+      "category": "Examinations",
+      "file": "app/exams/student-exam-timetable.tsx",
+      "status": "PASS",
+      "durationMs": 8043,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 4,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_24_student_exam_timetable.png",
+      "previewText": "☰ Exam Timetable 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Standard... ▼ All Types ▼ No exams found for the selected criteria ⚡ 👑 AD"
+    },
+    {
+      "id": 25,
+      "name": "Student Marks Analytics",
+      "route": "/exams/student-marks-analytics",
+      "category": "Examinations",
+      "file": "app/exams/student-marks-analytics.tsx",
+      "status": "PASS",
+      "durationMs": 5648,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 7,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 12,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_25_student_marks_analytics.png",
+      "previewText": "☰ Student Marks Analytics 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Subjects ▼ All Classes ▼ All Exams ▼ Overall By Subject By Class "
+    },
+    {
+      "id": 26,
+      "name": "Student Marks Gradebook",
+      "route": "/exams/student-marks-table",
+      "category": "Examinations",
+      "file": "app/exams/student-marks-table.tsx",
+      "status": "PASS",
+      "durationMs": 6019,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 3,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_26_student_marks_gradebook.png",
+      "previewText": "☰ Student Marks Table 🔔 ⚙️ Global: Main Campus ... ▼ 2024-2025 ▼ Filters: All Classes ▼ All Sections ▼ All Exam Typ... ▼ No student marks f"
+    },
+    {
+      "id": 27,
+      "name": "Expenses Analytics Dashboard",
+      "route": "/finance/expenses-dashboard",
+      "category": "Finance",
+      "file": "app/finance/expenses-dashboard.tsx",
+      "status": "PASS",
+      "durationMs": 9233,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_27_expenses_analytics_dashboard.png",
+      "previewText": "☰ 💸 Expenses Dashboard 🔔 ⚙️ Filters ▼ Today Week Month Year Total Expenses ₹1,24,000 -14.5% All time expenses Current Month ₹1,24,000 -14."
+    },
+    {
+      "id": 28,
+      "name": "Income Analytics Dashboard",
+      "route": "/finance/income-dashboard",
+      "category": "Finance",
+      "file": "app/finance/income-dashboard.tsx",
+      "status": "PASS",
+      "durationMs": 6420,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_28_income_analytics_dashboard.png",
+      "previewText": "☰ 💵 Income Dashboard 🔔 ⚙️ Filters ▼ Total Income ₹9,80,000 +8.5% Fee collections Total Expenses ₹1,24,000 -14.5% All expenses Net Profit ₹"
+    },
+    {
+      "id": 29,
+      "name": "Student Fee Analytics",
+      "route": "/finance/student-fee-analytics",
+      "category": "Finance",
+      "file": "app/finance/student-fee-analytics.tsx",
+      "status": "PASS",
+      "durationMs": 6189,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_29_student_fee_analytics.png",
+      "previewText": "☰ Fee Analytics 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Standard... ▼ Monthly ▼ Fee Collection Overview ₹9,80,000 Total Collections"
+    },
+    {
+      "id": 30,
+      "name": "Student Fee Ledger & Dues",
+      "route": "/finance/student-fee-list",
+      "category": "Finance",
+      "file": "app/finance/student-fee-list.tsx",
+      "status": "PASS",
+      "durationMs": 5557,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 16,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_30_student_fee_ledger___dues.png",
+      "previewText": "☰ Student Fee List 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Standard... ▼ Select optio... ▼ Fee Summary (4 students) # PENDING Class"
+    },
+    {
+      "id": 31,
+      "name": "Student Fee Details",
+      "route": "/finance/student-fee-details",
+      "category": "Finance",
+      "file": "app/finance/student-fee-details.tsx",
+      "status": "PASS",
+      "durationMs": 6704,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 12,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_31_student_fee_details.png",
+      "previewText": "☰ undefined - Fee Details 🔔 ⚙️ Grade 10 - Section A | # Total Fee ₹NaN Pending ₹NaN Paid ₹NaN All Payments Paid Pending Upcoming Due Pendin"
+    },
+    {
+      "id": 32,
+      "name": "Student Fee Structure Plan",
+      "route": "/finance/student-fee-structure",
+      "category": "Finance",
+      "file": "app/finance/student-fee-structure.tsx",
+      "status": "PASS",
+      "durationMs": 5776,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 13,
+        "inputsCount": 1,
+        "selectsCount": 2,
+        "headings": []
+      },
+      "screenshot": "screen_32_student_fee_structure_plan.png",
+      "previewText": "☰ Fee Structure 🔔 ⚙️ Branch: Main Campus (Central) North Branch Campus South Campus Academic Year: 2024-2025 2025-2026 2026-2027 Fee Struct"
+    },
+    {
+      "id": 33,
+      "name": "Staff Salary Templates",
+      "route": "/finance/salary-templates",
+      "category": "Finance",
+      "file": "app/finance/salary-templates.tsx",
+      "status": "PASS",
+      "durationMs": 6773,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 11,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_33_staff_salary_templates.png",
+      "previewText": "☰ Salary Templates 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ Add Template Manage Categories Sarah Johnson Mathematics 5 templates Basic P"
+    },
+    {
+      "id": 34,
+      "name": "School Expenditure Log",
+      "route": "/finance/school-expenditure",
+      "category": "Finance",
+      "file": "app/finance/school-expenditure.tsx",
+      "status": "PASS",
+      "durationMs": 5898,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 10,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_34_school_expenditure_log.png",
+      "previewText": "☰ School Expenditure 🔔 ⚙️ Filters ▼ + Add Expenditure 📦 Laboratory Reagents and Chemicals Restock Paid to: Sigma Scientific Supplies Ltd. "
+    },
+    {
+      "id": 35,
+      "name": "Staff Payroll Ledger",
+      "route": "/finance/staff-payroll",
+      "category": "Finance",
+      "file": "app/finance/staff-payroll.tsx",
+      "status": "PASS",
+      "durationMs": 5655,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 19,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_35_staff_payroll_ledger.png",
+      "previewText": "☰ Staff Payroll 🔔 ⚙️ Role: All Teacher Head Teacher Admin Staff Month: January 2024 December 2023 November 2023 + Add Payroll Entry John Sm"
+    },
+    {
+      "id": 36,
+      "name": "Leave Requests & Approvals",
+      "route": "/leave/leave-requests",
+      "category": "Leave Management",
+      "file": "app/leave/leave-requests.tsx",
+      "status": "PASS",
+      "durationMs": 5695,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 12,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_36_leave_requests___approvals.png",
+      "previewText": "☰ Leave Requests 🔔 ⚙️ Filters: Main Campus (Central) ▼ 2024-2025 ▼ All Employee... ▼ All Statuses ▼ All Leave Ty... ▼ Sarah Approved Casual"
+    },
+    {
+      "id": 37,
+      "name": "Annual Leave Quota",
+      "route": "/leave/leave-quota",
+      "category": "Leave Management",
+      "file": "app/leave/leave-quota.tsx",
+      "status": "PASS",
+      "durationMs": 5906,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_37_annual_leave_quota.png",
+      "previewText": "☰ Leave Quota 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Employee... ▼ 2026 ▼ All Leave Ty... ▼ Sarah Johnson 2026 Casual Leave Total "
+    },
+    {
+      "id": 38,
+      "name": "Academic Holiday Calendar",
+      "route": "/leave/holiday-calendar",
+      "category": "Leave Management",
+      "file": "app/leave/holiday-calendar.tsx",
+      "status": "PASS",
+      "durationMs": 5637,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 11,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_38_academic_holiday_calendar.png",
+      "previewText": "☰ Holiday Calendar 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ 2026 ▼ All Months ▼ All Types ▼ List View Calendar View New Year Day Public "
+    },
+    {
+      "id": 39,
+      "name": "Inventory Analytics Dashboard",
+      "route": "/inventory-dashboard",
+      "category": "Inventory",
+      "file": "app/inventory-dashboard.tsx",
+      "status": "PASS",
+      "durationMs": 6454,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 6,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_39_inventory_analytics_dashboard.png",
+      "previewText": "☰ Inventory Dashboard 🔔 ⚙️ Main Campus ... ▼ 2024-2025 ▼ 📦 58 Quantity in Hand Available items ⏳ 0 To Be Received Pending items 🏢 4 Total"
+    },
+    {
+      "id": 40,
+      "name": "Inventory Item Catalog",
+      "route": "/inventory",
+      "category": "Inventory",
+      "file": "app/inventory.tsx",
+      "status": "PASS",
+      "durationMs": 6548,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 22,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_40_inventory_item_catalog.png",
+      "previewText": "☰ Inventory Management 🔔 ⚙️ Filters: Select optio... ▼ Select optio... ▼ + Add Dell Latitude 3420 Laptops IT & Computing • Inventory Availa"
+    },
+    {
+      "id": 41,
+      "name": "Task Board & Management",
+      "route": "/tasks/task-list",
+      "category": "Tasks & Workflow",
+      "file": "app/tasks/task-list.tsx",
+      "status": "PASS",
+      "durationMs": 5421,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 11,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_41_task_board___management.png",
+      "previewText": "☰ Tasks 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Users ▼ + Add New Task Grade 10 Mathematics Term Test Blueprint Formulation Overdue"
+    },
+    {
+      "id": 42,
+      "name": "Add/Edit Task Form",
+      "route": "/tasks/add-edit-task",
+      "category": "Tasks & Workflow",
+      "file": "app/tasks/add-edit-task.tsx",
+      "status": "PASS",
+      "durationMs": 5088,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 33,
+        "inputsCount": 4,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_42_add_edit_task_form.png",
+      "previewText": "☰ Add Task 🔔 ⚙️ Basic Information Title * Description * From Date * Due Date * Assign to Users Alexander Sarah Dr. Robert Dr. Evelyn Alan D"
+    },
+    {
+      "id": 43,
+      "name": "Task Submissions Review",
+      "route": "/tasks/task-submissions",
+      "category": "Tasks & Workflow",
+      "file": "app/tasks/task-submissions.tsx",
+      "status": "PASS",
+      "durationMs": 6205,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 11,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_43_task_submissions_review.png",
+      "previewText": "☰ Task Submissions 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Tasks ▼ All Statuses ▼ All Users ▼ Draft blueprint submitted with 4 sect"
+    },
+    {
+      "id": 44,
+      "name": "My Personal Tasks",
+      "route": "/my-tasks",
+      "category": "Personal Work",
+      "file": "app/my-tasks.tsx",
+      "status": "PASS",
+      "durationMs": 5751,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 21,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_44_my_personal_tasks.png",
+      "previewText": "☰ My Tasks 🔔 ⚙️ All (4) todo (2) in progress (1) done (1) + Add New Task Review Student Applications by Principal Office HIGH ⚡ IN PROGRESS"
+    },
+    {
+      "id": 45,
+      "name": "My Rewards & Leaderboard",
+      "route": "/my-rewards",
+      "category": "Gamification",
+      "file": "app/my-rewards.tsx",
+      "status": "PASS",
+      "durationMs": 5826,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_45_my_rewards___leaderboard.png",
+      "previewText": "☰ My Rewards 🔔 ⚙️ 1250 Current Points Total Earned: 3480 Level 7 1250/1500 #3 Rank 12 Day Streak View Leaderboard Badges Earned (4) 🌅 Earl"
+    },
+    {
+      "id": 46,
+      "name": "Weekly Timesheet Log",
+      "route": "/timesheet",
+      "category": "Personal Work",
+      "file": "app/timesheet.tsx",
+      "status": "PASS",
+      "durationMs": 6060,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 10,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_46_weekly_timesheet_log.png",
+      "previewText": "☰ Timesheet 🔔 ⚙️ Fill Timesheet Apply Leave Stand-By Shift Management Requests FAQ Fill content will be implemented here ⚡ 👑 ADMIN"
+    },
+    {
+      "id": 47,
+      "name": "Employee KPI Performance",
+      "route": "/my-performance/employee",
+      "category": "Performance",
+      "file": "app/my-performance/employee.tsx",
+      "status": "PASS",
+      "durationMs": 5787,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_47_employee_kpi_performance.png",
+      "previewText": "☰ My Performance 🔔 ⚙️ Overview Weekly Monthly Attendance Rate 94.2% +2.1% Task Completion 87.4% +5.2% On-time Delivery 92.1% -1.2% Rating 4"
+    },
+    {
+      "id": 48,
+      "name": "Task Completion Performance",
+      "route": "/my-performance/task",
+      "category": "Performance",
+      "file": "app/my-performance/task.tsx",
+      "status": "PASS",
+      "durationMs": 5293,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_48_task_completion_performance.png",
+      "previewText": "☰ Task Performance 🔔 ⚙️ all In Progress Done Late Prepare Lesson Plans Done Completion: 100% Time: 4h / 5h allocated Due: 2024-01-15 Grade "
+    },
+    {
+      "id": 49,
+      "name": "User Directory & Roles",
+      "route": "/users",
+      "category": "Administration",
+      "file": "app/users.tsx",
+      "status": "PASS",
+      "durationMs": 6025,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 17,
+        "inputsCount": 1,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_49_user_directory___roles.png",
+      "previewText": "☰ Users 🔔 ⚙️ Filters: Main Campus (Central) ▼ 2024-2025 ▼ Filters: Select optio... ▼ 10 users found Alexander Hamilton admin@visionariesai."
+    },
+    {
+      "id": 50,
+      "name": "Messaging & Chat",
+      "route": "/chat",
+      "category": "Communication",
+      "file": "app/chat.tsx",
+      "status": "PASS",
+      "durationMs": 5748,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_50_messaging___chat.png",
+      "previewText": "☰ Chat 🔔 ⚙️ Contacts Sarah Johnson Mathematics Teacher Dr. Robert Chen HOD Mathematics Dr. Evelyn Reed Science Department Head Alan Turing "
+    },
+    {
+      "id": 51,
+      "name": "Hostel Rooms Allocation",
+      "route": "/hostel/hostel-rooms",
+      "category": "Hostel",
+      "file": "app/hostel/hostel-rooms.tsx",
+      "status": "PASS",
+      "durationMs": 5641,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 13,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_51_hostel_rooms_allocation.png",
+      "previewText": "☰ Hostel Rooms 🔔 ⚙️ Filters: Main Campus ... ▼ 2024-2025 ▼ All Room Typ... ▼ All Statuses ▼ All Floors ▼ Room Available AC Deluxe Quad Cap"
+    },
+    {
+      "id": 52,
+      "name": "Transport Fleet & Routes",
+      "route": "/transport",
+      "category": "Transport",
+      "file": "app/transport.tsx",
+      "status": "PASS",
+      "durationMs": 5487,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 10,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_52_transport_fleet___routes.png",
+      "previewText": "☰ Transport Management 🔔 ⚙️ Filters: Main Campus (Central) ▼ 2024-2025 ▼ Dashboard Vehicles Trips Drivers 3 Total Vehicles 3 Active Vehicle"
+    },
+    {
+      "id": 53,
+      "name": "Sports Tournaments & Teams",
+      "route": "/sports",
+      "category": "Campus Life",
+      "file": "app/sports.tsx",
+      "status": "PASS",
+      "durationMs": 5628,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 8,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_53_sports_tournaments___teams.png",
+      "previewText": "☰ Sports 🔔 ⚙️ Teams Matches AI Tutoring AI Learning 🦅 Eagles Football Football 8W-2L-1D Captain: John Smith Coach: Coach Wilson Members: 4"
+    },
+    {
+      "id": 54,
+      "name": "Helpdesk & Support",
+      "route": "/support",
+      "category": "Support",
+      "file": "app/support.tsx",
+      "status": "PASS",
+      "durationMs": 5310,
+      "hasErrorBoundary": false,
+      "consoleErrorsCount": 0,
+      "pageExceptionsCount": 0,
+      "interactiveInfo": {
+        "buttonsCount": 9,
+        "inputsCount": 0,
+        "selectsCount": 0,
+        "headings": []
+      },
+      "screenshot": "screen_54_helpdesk___support.png",
+      "previewText": "☰ Support 🔔 ⚙️ All Open In Progress Closed + Add Query Interactive Projector In Room 102 HDMI Port Loose In Progress Medium Display flicker"
+    }
+  ],
+  "personas": [
+    {
+      "id": "admin",
+      "name": "Alexander Hamilton",
+      "role": "Admin",
+      "title": "Super Administrator",
+      "screenshot": "persona_admin.png",
+      "verified": true,
+      "accessibleScreensCount": 54
+    },
+    {
+      "id": "branch-admin",
+      "name": "Marcus Vance",
+      "role": "Branch Admin",
+      "title": "Branch Administrator",
+      "screenshot": "persona_branch-admin.png",
+      "verified": true,
+      "accessibleScreensCount": 18
+    },
+    {
+      "id": "teacher-priya",
+      "name": "Priya Sharma",
+      "role": "Teacher",
+      "title": "Senior Mathematics Teacher",
+      "screenshot": "persona_teacher-priya.png",
+      "verified": true,
+      "accessibleScreensCount": 38
+    },
+    {
+      "id": "student-rohan",
+      "name": "Rohan Verma",
+      "role": "Student",
+      "title": "High School Student",
+      "screenshot": "persona_student-rohan.png",
+      "verified": true,
+      "accessibleScreensCount": 24
+    },
+    {
+      "id": "parent-sunita",
+      "name": "Sunita Verma",
+      "role": "Parent",
+      "title": "Student Guardian",
+      "screenshot": "persona_parent-sunita.png",
+      "verified": true,
+      "accessibleScreensCount": 18
+    },
+    {
+      "id": "accountant-deepak",
+      "name": "Deepak Mehta",
+      "role": "Accountant",
+      "title": "School Chief Accountant",
+      "screenshot": "persona_accountant-deepak.png",
+      "verified": true,
+      "accessibleScreensCount": 18
+    },
+    {
+      "id": "org-b-admin",
+      "name": "Eleanor Cross",
+      "role": "Org B Admin",
+      "title": "Organization B Administrator",
+      "screenshot": "persona_org-b-admin.png",
+      "verified": true,
+      "accessibleScreensCount": 18
+    }
+  ]
+}

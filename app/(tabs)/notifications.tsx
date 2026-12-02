@@ -19,30 +19,35 @@ import { TopBar } from '@/components/TopBar';
 import { SideDrawer } from '@/components/SideDrawer';
 import { GlobalFilters } from '@/components/GlobalFilters';
 import { useNotifications, useNotificationTypes } from '@/hooks/useApi';
+import { apiService } from '@/api/apiService';
 
 interface NotificationItem {
   id: number;
   title: string;
-  description: string;
+  message?: string;
+  description?: string;
+  link?: string;
+  is_read?: boolean;
   notification_type: string;
-  notification_sub_type: string;
+  notification_sub_type?: string;
   created: string;
-  modified: string;
-  created_by: {
+  modified?: string;
+  created_by?: {
     first_name: string;
     last_name: string;
     email: string;
   };
-  meta_data: any;
+  meta_data?: any;
 }
 
 export default function NotificationsScreen() {
   const { colors } = useTheme();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const router = useRouter();
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'notifications' | 'activities'>('notifications');
   const [notificationTypeFilter, setNotificationTypeFilter] = useState<string>('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [typeModalVisible, setTypeModalVisible] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -60,12 +65,64 @@ export default function NotificationsScreen() {
     if (notificationTypeFilter && notificationTypeFilter !== 'all') {
       params.notification_type = notificationTypeFilter;
     }
+    if (unreadOnly) {
+      params.unread_only = 'true';
+    }
 
     return params;
-  }, [selectedBranch, selectedAcademicYear, notificationTypeFilter]);
+  }, [selectedBranch, selectedAcademicYear, notificationTypeFilter, unreadOnly]);
 
-  const { data: notifications, loading, error, refetch } = useNotifications(notificationParams);
+  const { data: notifications, loading, error, isCached, cachedAt, refetch } = useNotifications(notificationParams);
   const { data: notificationTypes } = useNotificationTypes();
+  const unreadCount = useMemo(
+    () => (Array.isArray(notifications) ? notifications.filter((n) => !n.is_read).length : 0),
+    [notifications]
+  );
+
+  const normalizedTypes = useMemo(() => {
+    if (!notificationTypes) return [];
+    if (Array.isArray(notificationTypes)) {
+      return notificationTypes.map((t: any) => ({
+        key: t.code || t.name || String(t.id),
+        label: t.name || t.code || 'Notification',
+      }));
+    }
+    if (typeof notificationTypes === 'object') {
+      return Object.entries(notificationTypes).map(([key, value]) => ({
+        key,
+        label: typeof value === 'string' ? value : (value as any)?.name || key,
+      }));
+    }
+    return [];
+  }, [notificationTypes]);
+
+  const handleMarkAllRead = async () => {
+    try {
+      await apiService.markAllNotificationsRead();
+      refetch();
+    } catch {
+      // ignore if offline
+    }
+  };
+
+  const handleNotificationPress = async (notification: NotificationItem) => {
+    try {
+      if (!notification.is_read) {
+        await apiService.markNotificationRead(notification.id, true);
+        refetch();
+      }
+    } catch {
+      // non-fatal
+    }
+    if (!notification.link) return;
+    let target = notification.link;
+    if (target.startsWith('/tasks/task-list') && !hasPermission('tasks.view') && hasPermission('tasks.own')) {
+      target = '/my-tasks';
+    } else if (target.startsWith('/tasks/task-submissions') && !hasPermission('tasks.review') && hasPermission('tasks.own')) {
+      target = '/my-tasks';
+    }
+    router.push(target as any);
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -90,6 +147,7 @@ export default function NotificationsScreen() {
 
   const getNotificationIcon = (type: string) => {
     const iconMap: { [key: string]: string } = {
+      'Task': '📋',
       'Academics': '📚',
       'Event': '📅',
       'Fee': '💰',
@@ -101,12 +159,15 @@ export default function NotificationsScreen() {
       'Inventory': '📦',
       'Document': '📄',
       'Schedule': '⏰',
+      'Announcement': '📢',
+      'Chat': '💬',
     };
     return iconMap[type] || '🔔';
   };
 
   const getNotificationColor = (type: string) => {
     const colorMap: { [key: string]: string } = {
+      'Task': '#3B82F6',
       'Academics': '#4CAF50',
       'Event': '#2196F3',
       'Fee': '#FF9800',
@@ -118,19 +179,24 @@ export default function NotificationsScreen() {
       'Inventory': '#3F51B5',
       'Document': '#009688',
       'Schedule': '#E91E63',
+      'Announcement': '#F59E0B',
+      'Chat': '#0EA5E9',
     };
     return colorMap[type] || colors.primary;
   };
 
   const renderNotificationCard = (notification: NotificationItem) => (
-    <View
+    <TouchableOpacity
       key={notification.id}
+      activeOpacity={0.75}
+      onPress={() => handleNotificationPress(notification)}
       style={[
         styles.notificationCard,
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
           borderLeftColor: getNotificationColor(notification.notification_type || 'default'),
+          opacity: notification.is_read ? 0.85 : 1,
         },
       ]}
     >
@@ -143,10 +209,10 @@ export default function NotificationsScreen() {
         <View style={styles.notificationContent}>
           <View style={styles.notificationTitleRow}>
             <Text
-              style={[styles.notificationTitle, { color: colors.textPrimary }]}
+              style={[styles.notificationTitle, { color: colors.textPrimary, fontWeight: notification.is_read ? '600' : 'bold' }]}
               numberOfLines={1}
             >
-              {notification.title?.toString() || 'Untitled'}
+              {!notification.is_read ? '● ' : ''}{notification.title?.toString() || 'Untitled'}
             </Text>
             <Text style={[styles.notificationTime, { color: colors.textSecondary }]}>
               {formatDate(notification.created)}
@@ -156,12 +222,13 @@ export default function NotificationsScreen() {
             style={[styles.notificationMessage, { color: colors.textSecondary }]}
             numberOfLines={2}
           >
-            {notification.description?.toString() || 'No description available'}
+            {(notification.message || notification.description)?.toString() || 'No description available'}
           </Text>
           <View style={styles.notificationMeta}>
             <Text style={[styles.notificationMetaText, { color: colors.textSecondary }]}>
               {notification.notification_type || 'Unknown'}
               {notification.notification_sub_type && ` • ${notification.notification_sub_type}`}
+              {notification.link ? ' • Tap to Open →' : ''}
             </Text>
             {notification.created_by && (
               <Text style={[styles.notificationMetaText, { color: colors.textSecondary }]}>
@@ -171,7 +238,7 @@ export default function NotificationsScreen() {
           </View>
         </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   const renderTypeModal = () => (
@@ -223,7 +290,7 @@ export default function NotificationsScreen() {
                 <Text style={[styles.checkmark, { color: colors.primary }]}>✓</Text>
               )}
             </TouchableOpacity>
-            {Object.entries(notificationTypes).map(([key, value]) => (
+            {normalizedTypes.map(({ key, label }) => (
               <TouchableOpacity
                 key={key}
                 style={[
@@ -247,7 +314,7 @@ export default function NotificationsScreen() {
                     },
                   ]}
                 >
-                  {getNotificationIcon(key)} {value as string}
+                  {getNotificationIcon(key)} {label}
                 </Text>
                 {notificationTypeFilter === key && (
                   <Text style={[styles.checkmark, { color: colors.primary }]}>✓</Text>
@@ -263,7 +330,7 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <TopBar
-        title="Notifications"
+        title={unreadCount > 0 ? `Notifications (${unreadCount})` : 'Notifications'}
         onMenuPress={() => setDrawerVisible(true)}
         onNotificationsPress={() => router.push('/(tabs)/notifications')}
         onSettingsPress={() => router.push('/(tabs)/settings')}
@@ -274,18 +341,47 @@ export default function NotificationsScreen() {
       {/* Global Filters */}
       <GlobalFilters />
 
+      {isCached && (
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.statusWarningBg, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+          <Text style={{ color: colors.warning, fontSize: 12, fontWeight: '600' }}>
+            Showing saved read-only notifications{cachedAt ? ` from ${new Date(cachedAt).toLocaleTimeString()}` : ''}.
+          </Text>
+        </View>
+      )}
+
       {/* Local Filters */}
-      <View style={[styles.localFilters, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <View style={[styles.localFilters, { backgroundColor: colors.surface, borderBottomColor: colors.border, flexDirection: 'row', gap: 8, alignItems: 'center' }]}>
         <TouchableOpacity
-          style={[styles.filterButton, { borderColor: colors.border, backgroundColor: colors.background }]}
+          style={[styles.filterButton, { flex: 1, borderColor: colors.border, backgroundColor: colors.background }]}
           onPress={() => setTypeModalVisible(true)}
         >
           <Text style={[styles.filterButtonText, { color: colors.textPrimary }]}>
-            {notificationTypeFilter === 'all' 
-              ? 'All Types' 
-              : `${getNotificationIcon(notificationTypeFilter)} ${notificationTypes[notificationTypeFilter] || notificationTypeFilter}`}
+            {notificationTypeFilter === 'all'
+              ? 'All Types'
+              : `${getNotificationIcon(notificationTypeFilter)} ${normalizedTypes.find((t) => t.key === notificationTypeFilter)?.label || notificationTypeFilter}`}
           </Text>
           <Text style={[styles.dropdownIcon, { color: colors.textSecondary }]}>▼</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={{
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            borderRadius: 8,
+            backgroundColor: unreadOnly ? colors.primary : colors.background,
+            borderWidth: 1,
+            borderColor: unreadOnly ? colors.primary : colors.border,
+          }}
+          onPress={() => setUnreadOnly((prev) => !prev)}
+        >
+          <Text style={{ color: unreadOnly ? '#FFFFFF' : colors.textPrimary, fontSize: 12, fontWeight: '600' }}>
+            Unread{unreadCount > 0 ? ` (${unreadCount})` : ''}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.primary + '18', borderWidth: 1, borderColor: colors.primary }}
+          onPress={handleMarkAllRead}
+        >
+          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>Mark All Read</Text>
         </TouchableOpacity>
       </View>
 
