@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "VisionariesAI School System",
-    "slug": "visionariesai-school-system",
+    "slug": "version-10",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -45,8 +45,9 @@
         "origin": false
       },
       "eas": {
-        "projectId": "4b4ab043-23ad-420e-a688-cfdf81bc9ac7"
+        "projectId": "e0b1b072-4ea2-4eb9-ada7-ea5033c4cf83"
       }
-    }
+    },
+    "owner": "school-management-system-v0"
   }
 }
