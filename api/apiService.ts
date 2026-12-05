@@ -7,6 +7,7 @@ import {
   reportNetworkSuccess,
   setOfflineCacheScope,
 } from "./offlineCache";
+import { getFallbackApiBaseUrl } from "./appConfig";
 
 export interface PaginatedResponse<T> {
   count: number;
@@ -106,13 +107,9 @@ class ApiService {
             // Public endpoints succeed; protected endpoints will properly return 401 Unauthorized
           }
 
-          // Fallback to mock server if mock preview enabled, otherwise demo server fallback
+          // Fallback to configured demo/mock server when active, otherwise configured production API fallback
           if (!baseUrl) {
-            if (__DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === "true") {
-              baseUrl = "http://localhost:8000";
-            } else {
-              baseUrl = "https://vai.dev.sms.visionariesai.com"; // Demo server fallback
-            }
+            baseUrl = getFallbackApiBaseUrl();
           }
 
           if (baseUrl) {

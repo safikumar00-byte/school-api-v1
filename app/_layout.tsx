@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
@@ -19,17 +19,20 @@ function RootNavigator() {
   const pathname = usePathname();
   const { user, permissions, isLoading, isAuthenticated } = useAuth();
 
+  const isPublicPath = useMemo(() => {
+    const normalizedPath = (pathname || '/').split('?')[0].replace(/\/$/, '') || '/';
+    return normalizedPath === '/' || PUBLIC_ROUTES.some((p) => p.test(normalizedPath));
+  }, [pathname]);
+
   const isProtectedDenied = useMemo(() => {
     if (isLoading || !pathname) {
       return null;
     }
-    const normalizedPath = pathname.split('?')[0].replace(/\/$/, '') || '/';
-    const isPublic = normalizedPath === '/' || PUBLIC_ROUTES.some((p) => p.test(normalizedPath));
+    if (isPublicPath) {
+      return null;
+    }
 
     if (!isAuthenticated || !user) {
-      if (isPublic) {
-        return null;
-      }
       return {
         authorized: false,
         reason: 'Authentication required to access this screen.',
@@ -52,7 +55,17 @@ function RootNavigator() {
       return check;
     }
     return null;
-  }, [pathname, user, permissions, isLoading, isAuthenticated]);
+  }, [pathname, isPublicPath, user, permissions, isLoading, isAuthenticated]);
+
+  // Hold protected route subtree while AsyncStorage/session restores so unauthorized requests or app/index redirects cannot flash
+  if (isLoading && !isPublicPath) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <StatusBar style={isDark ? "light" : "dark"} />
+      </View>
+    );
+  }
 
   if (isProtectedDenied) {
     return (
@@ -101,7 +114,7 @@ export default function RootLayout() {
     SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
   });
 
-  if (!loaded) {
+  if (!loaded && Platform.OS !== 'web') {
     return null;
   }
 

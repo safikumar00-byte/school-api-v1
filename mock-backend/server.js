@@ -32,26 +32,62 @@ const app = express();
 const PORT = parseInt(process.env.PORT, 10) || 8000;
 const HOST = process.env.HOST || '0.0.0.0';
 
-// Universal CORS support with dynamic origin reflection for credentials compatibility
-app.use(
-  cors({
-    origin: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'Accept',
-      'X-Requested-With',
-      'Origin',
-      'Access-Control-Request-Method',
-      'Access-Control-Request-Headers',
-    ],
-    credentials: true,
-  })
-);
+app.set('trust proxy', 1);
 
-// Preflight OPTIONS handler compatible with Express 5
-app.options(/(.*)/, cors());
+// Strict origin allowlist (never use unrestricted wildcard with credentialed requests)
+const DEFAULT_DEMO_ORIGINS = ['https://version-10--a9ef3ovn93.expo.app'];
+
+function getAllowedCorsOrigins() {
+  const configured = (process.env.CORS_ALLOWED_ORIGINS || process.env.DEMO_FRONTEND_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  return new Set([...DEFAULT_DEMO_ORIGINS, ...configured]);
+}
+
+function isOriginAllowed(origin) {
+  if (!origin) {
+    return true; // Allow non-browser clients (curl, health probes, native mobile)
+  }
+  const normalized = origin.trim().replace(/\/+$/, '');
+  if (getAllowedCorsOrigins().has(normalized)) {
+    return true;
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (isOriginAllowed(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'Accept',
+    'X-Requested-With',
+    'Origin',
+    'X-Organization-Id',
+    'Access-Control-Request-Method',
+    'Access-Control-Request-Headers',
+  ],
+  credentials: true,
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
+
+// Preflight OPTIONS handler compatible with Express 5 using the same allowlist options
+app.options(/(.*)/, cors(corsOptions));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -81,16 +117,20 @@ app.use('/api', mockAuthRoutes);
 // Health check endpoint
 app.get('/health', (req, res) => {
   const { isSessionValid } = require('./auth-preview/mock-session');
+  const publicDemoEnabled = process.env.ALLOW_PUBLIC_DEMO_MODE === 'true';
+  const mockAuthActive = process.env.NODE_ENV !== 'production' || publicDemoEnabled;
   res.json({
     status: 'healthy',
-    mode: 'MOCK_PREVIEW',
+    mode: publicDemoEnabled ? 'PUBLIC_DEMO' : 'MOCK_PREVIEW',
     environment: process.env.NODE_ENV || 'development',
     port: PORT,
     host: HOST,
     uptime_seconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
+    cors_allowed_origins: Array.from(getAllowedCorsOrigins()),
     mock_auth: {
-      enabled: true,
+      enabled: mockAuthActive,
+      public_demo_mode: publicDemoEnabled,
       auth_endpoint: '/api/mock-auth/session/',
       active_session: isSessionValid('mock-preview-token-admin-2026'),
     },

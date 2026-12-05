@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: visionariesai-demo-mock-api
+    runtime: node
+    rootDir: mock-backend
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: ALLOW_PUBLIC_DEMO_MODE
+        value: "true"
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://version-10--a9ef3ovn93.expo.app

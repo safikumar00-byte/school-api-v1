@@ -22,9 +22,11 @@ import { Image } from 'react-native';
 import {
   MOCK_PERSONAS,
   MockPersonaConfig,
+  isMockPreviewEnabled,
   switchMockPersona,
   resolveMockBackendUrl,
 } from '@/contexts/mockPreviewBootstrap';
+import { getTenantLookupBaseUrl, normalizeBaseUrl } from '@/api/appConfig';
 import { RoleRouteExplorer } from '@/components/RoleRouteExplorer';
 
 
@@ -75,12 +77,10 @@ export function LoginScreen() {
     setErrors({});
 
     try {
-      // Step 1: Validate email to get subdomain URL
-      const isMock = __DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === 'true';
-      const mockApiUrl = process.env.EXPO_PUBLIC_MOCK_API_URL || 'http://localhost:8000';
-      const validateTarget = isMock
-        ? `${mockApiUrl}/api/organisations/validate-email/`
-        : `https://default.dev.sms.visionariesai.com/api/organisations/validate-email/`;
+      // Step 1: Validate email to resolve tenant base URL (or hosted/local demo server)
+      const isMock = isMockPreviewEnabled();
+      const mockApiUrl = resolveMockBackendUrl();
+      const validateTarget = `${getTenantLookupBaseUrl()}/api/organisations/validate-email/`;
 
       const validateResponse = await fetch(
         validateTarget,
@@ -98,7 +98,9 @@ export function LoginScreen() {
       }
 
       const validateData = await validateResponse.json();
-      const baseUrl = isMock ? mockApiUrl : `https://${validateData.url}`;
+      const baseUrl = isMock && mockApiUrl
+        ? mockApiUrl
+        : normalizeBaseUrl(validateData.url);
 
       // Step 2: Store base URL
       await AsyncStorage.setItem('base_url', baseUrl);
@@ -126,14 +128,19 @@ export function LoginScreen() {
         id: loginData.user_id,
         email: loginData.email,
         username: loginData.username || email,
+        role: loginData.role || 'Admin',
+        ...(loginData.user_type ? { user_type: loginData.user_type } : {}),
+        ...(loginData.organization ? { organization: loginData.organization } : {}),
+        ...(loginData.branch ? { branch: loginData.branch } : {}),
         is_superuser: loginData.is_superuser,
         is_staff: loginData.is_staff,
         is_active: loginData.is_active,
       };
 
-      // Step 5: Store token and user
+      // Step 5: Store token, user and mark onboarding complete
       await AsyncStorage.setItem('auth_token', loginData.token);
       await AsyncStorage.setItem('user_data', JSON.stringify(userData));
+      await AsyncStorage.setItem('hasSeenOnboarding', 'true');
 
       // Step 6: Update auth context (replace `login` with your context function)
       await login(loginData.token, userData, baseUrl);
@@ -238,8 +245,8 @@ export function LoginScreen() {
 
             </View>
 
-            {/* Explore Demo Access (Development-Only) */}
-            {__DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === 'true' && (
+            {/* Explore Demo Access (Local Dev Preview & Explicit Public Demo Builds Only) */}
+            {isMockPreviewEnabled() && (
               <View style={[styles.demoSection, { borderTopColor: colors.border }]}>
                 <TouchableOpacity
                   style={styles.demoHeaderToggle}

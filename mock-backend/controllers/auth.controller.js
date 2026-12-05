@@ -2,6 +2,26 @@
  * Auth Controller
  */
 const { mockOrganizations, mockUsers } = require('../data/auth.data');
+const { MOCK_PERSONAS } = require('../auth-preview/mock-personas');
+
+const PERSONA_USER_IDS = {
+  admin: 1,
+  branch_admin: 10,
+  student: 11,
+  teacher: 12,
+  parent: 14,
+  accountant: 15,
+  org_b_admin: 16,
+};
+
+function resolveRequestBaseUrl(req) {
+  if (process.env.PUBLIC_DEMO_API_URL) {
+    return process.env.PUBLIC_DEMO_API_URL.replace(/\/+$/, '');
+  }
+  const host = req.get('host') || 'localhost:8000';
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || (host.includes('localhost') ? 'http' : 'https');
+  return `${String(proto).split(',')[0].trim()}://${host}`;
+}
 
 function validateEmail(req, res) {
   const { email } = req.body;
@@ -12,28 +32,47 @@ function validateEmail(req, res) {
   const cleanEmail = email.trim().toLowerCase();
   const domain = cleanEmail.split('@')[1];
 
-  const org = mockOrganizations.find((o) => o.domain === domain) || {
-    domain,
-    url: req.get('host') || 'localhost:8000',
-    organization_name: 'VisionariesAI Public School',
-    is_active: true,
-  };
+  const matchedPersona = MOCK_PERSONAS.find((p) => p.email.toLowerCase() === cleanEmail);
+  const org = mockOrganizations.find((o) => o.domain === domain);
+  const dynamicUrl = resolveRequestBaseUrl(req);
 
   return res.json({
-    url: org.url,
-    organization_name: org.organization_name,
-    is_active: org.is_active,
+    url: dynamicUrl,
+    organization_name: matchedPersona?.organization?.name || org?.organization_name || 'VisionariesAI Demo School',
+    is_active: org ? org.is_active : true,
   });
 }
 
 function getToken(req, res) {
-  const { username, password } = req.body;
+  const { username } = req.body;
   if (!username) {
     return res.status(400).json({ detail: 'Username is required.' });
   }
 
+  const cleanUsername = String(username).trim().toLowerCase();
+  const matchedPersona = MOCK_PERSONAS.find(
+    (p) => p.id.toLowerCase() === cleanUsername || p.email.toLowerCase() === cleanUsername
+  );
+
+  if (matchedPersona) {
+    const resolvedId = PERSONA_USER_IDS[matchedPersona.id] || 2;
+    return res.json({
+      token: matchedPersona.token,
+      user_id: resolvedId,
+      email: matchedPersona.email,
+      username: matchedPersona.id,
+      is_superuser: matchedPersona.is_superuser,
+      is_staff: matchedPersona.is_staff,
+      is_active: true,
+      role: matchedPersona.role,
+      user_type: matchedPersona.user_type,
+      organization: matchedPersona.organization,
+      branch: matchedPersona.branch,
+    });
+  }
+
   const user = mockUsers.find(
-    (u) => u.username === username || u.email.toLowerCase() === username.toLowerCase()
+    (u) => u.username === username || u.email.toLowerCase() === cleanUsername
   ) || mockUsers[0];
 
   return res.json({

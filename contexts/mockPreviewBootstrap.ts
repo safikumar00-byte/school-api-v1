@@ -8,6 +8,10 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { clearOfflineCache, setOfflineCacheScope } from '@/api/offlineCache';
+import {
+  getConfiguredDemoApiUrl,
+  isDemoOrMockAuthEnabled,
+} from '@/api/appConfig';
 
 const PERSONA_USER_IDS: Record<string, number> = {
   admin: 1,
@@ -298,10 +302,11 @@ export const MOCK_ADMIN_USER = {
 export type MockPreviewMode = 'auto' | 'selector';
 
 /**
- * Check if Mock Preview Mode is actively enabled
+ * Check if Mock Preview or Public Demo Mode is actively enabled.
+ * Active ONLY for local development preview or explicit hosted demo opt-in.
  */
 export function isMockPreviewEnabled(): boolean {
-  return Boolean(__DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === 'true');
+  return isDemoOrMockAuthEnabled();
 }
 
 /**
@@ -316,11 +321,16 @@ export function getMockPreviewMode(): MockPreviewMode {
 }
 
 /**
- * Resolve the mock backend URL depending on the client platform
+ * Resolve the mock/demo backend URL depending on environment and client platform
  */
 export function resolveMockBackendUrl(): string {
-  if (process.env.EXPO_PUBLIC_MOCK_API_URL) {
-    return process.env.EXPO_PUBLIC_MOCK_API_URL.replace(/\/$/, '');
+  const configuredUrl = getConfiguredDemoApiUrl();
+  if (configuredUrl) {
+    return configuredUrl;
+  }
+
+  if (!__DEV__) {
+    return '';
   }
 
   if (Platform.OS === 'web') {

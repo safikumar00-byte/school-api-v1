@@ -1,0 +1,20 @@
+{
+  "name": "visionariesai-mock-backend",
+  "version": "1.0.0",
+  "description": "Standalone Express 5 mock API server for VisionariesAI School System public demo and local development.",
+  "main": "server.js",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "start:demo": "ALLOW_PUBLIC_DEMO_MODE=true node server.js",
+    "test": "node verify-endpoints.js",
+    "test:auth": "node test-auth-preview.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}

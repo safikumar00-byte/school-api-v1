@@ -11,6 +11,7 @@ import { router } from "expo-router";
 import { isMockPreviewEnabled, initMockPreviewAuth } from "./mockPreviewBootstrap";
 import { Permission, getPermissionsForRole, isRouteAuthorized } from "@/authorization";
 import { apiService } from "@/api/apiService";
+import { getFallbackApiBaseUrl } from "@/api/appConfig";
 import { clearOfflineCache, setOfflineCacheScope } from "@/api/offlineCache";
 
 export interface User {
@@ -104,7 +105,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
         // Verify token is still valid without invalidating sessions during transient offline outages
         try {
-          const response = await fetch(`${storedBaseUrl || 'https://vai.dev.sms.visionariesai.com'}/api/academic-years/`, {
+          const response = await fetch(`${storedBaseUrl || getFallbackApiBaseUrl()}/api/academic-years/`, {
             headers: {
               'Authorization': `Token ${storedToken}`,
               'Content-Type': 'application/json',
@@ -199,6 +200,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         ["auth_token", authToken],
         ["user_data", JSON.stringify(userData)],
         ["base_url", orgBaseUrl],
+        ["hasSeenOnboarding", "true"],
       ]);
 
       setOfflineCacheScope(userData.id, userData.organization?.id);
@@ -230,7 +232,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setPermissions([]);
       setBaseUrlState(null);
       setIsAuthenticated(false);
-      router.replace("/splash");
+      router.replace("/auth/login");
     } catch (error) {
       console.error("Error clearing auth data:", error);
     }

@@ -11,6 +11,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../../components/Button";
 import { InputField } from "../../components/InputField";
 import { validateEmail } from "../../api/auth";
+import { normalizeBaseUrl } from "../../api/appConfig";
+import { isMockPreviewEnabled, resolveMockBackendUrl } from "../../contexts/mockPreviewBootstrap";
 import { useAuth } from "../../contexts/AuthContext";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useRouter } from "expo-router";
@@ -50,10 +52,11 @@ export const OrganisationEmailScreen: React.FC<
 
     try {
       const response = await validateEmail(email);
-      const isMock = __DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === "true";
-      const baseUrl = isMock
-        ? (process.env.EXPO_PUBLIC_MOCK_API_URL || "http://localhost:8000")
-        : `https://${response.url}`;
+      const isMock = isMockPreviewEnabled();
+      const mockApiUrl = resolveMockBackendUrl();
+      const baseUrl = isMock && mockApiUrl
+        ? mockApiUrl
+        : normalizeBaseUrl(response.url);
       await setBaseUrl(baseUrl);
 
       if (navigation && navigation.navigate) {

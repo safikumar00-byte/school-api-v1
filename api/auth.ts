@@ -1,6 +1,5 @@
 import axios from "axios";
-
-const DEFAULT_BASE_URL = "https://default.dev.sms.visionariesai.com";
+import { getTenantLookupBaseUrl } from "./appConfig";
 
 export interface ValidateEmailResponse {
   url: string;
@@ -16,16 +15,23 @@ export interface LoginResponse {
   is_staff: boolean;
   is_active: boolean;
   role?: string;
+  user_type?: string;
+  organization?: {
+    id: number;
+    name: string;
+    domain: string;
+  };
+  branch?: {
+    id: number;
+    name: string;
+  };
 }
 
 export const validateEmail = async (
   email: string,
 ): Promise<ValidateEmailResponse> => {
   try {
-    const activeBaseUrl =
-      __DEV__ && process.env.EXPO_PUBLIC_MOCK_AUTH === "true"
-        ? (process.env.EXPO_PUBLIC_MOCK_API_URL || "http://localhost:8000")
-        : DEFAULT_BASE_URL;
+    const activeBaseUrl = getTenantLookupBaseUrl();
 
     console.log("Validating email with API:", email);
     const response = await axios.post(
